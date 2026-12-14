@@ -196,8 +196,10 @@ func drawBackground(scale: CGFloat, withIcons: Bool) -> NSBitmapImageRep {
 
     // 제목
     text("Retouch", size: 30, weight: .bold, color: NSColor(cgColor: color(0x1C1F4A))!, centerX: winW / 2, top: 30, kern: 0.3)
-    text("왼쪽 앱을 오른쪽 응용 프로그램 폴더로 끌어다 놓으세요", size: 14, weight: .regular,
-         color: NSColor(cgColor: color(0x5A5F7A))!, centerX: winW / 2, top: 74)
+    text("Drag Retouch to the Applications folder", size: 15, weight: .medium,
+         color: NSColor(cgColor: color(0x4A4F6A))!, centerX: winW / 2, top: 72)
+    text("왼쪽 앱을 오른쪽 응용 프로그램 폴더로 끌어다 놓으세요", size: 12, weight: .regular,
+         color: NSColor(cgColor: color(0x8A8FA8))!, centerX: winW / 2, top: 95)
 
     // 아이콘 자리의 옅은 빛
     for spot in [appSpot, folderSpot] {
@@ -227,8 +229,10 @@ func drawBackground(scale: CGFloat, withIcons: Bool) -> NSBitmapImageRep {
     ctx.strokePath()
 
     // 아래 안내
-    text("처음 열면 손쉬운 사용 권한 하나만 묻습니다  ·  macOS 14 이상", size: 12, weight: .regular,
-         color: NSColor(cgColor: color(0x8A8FA8))!, centerX: winW / 2, top: 334)
+    text("Asks only for Accessibility permission on first launch  ·  macOS 14 or later", size: 12, weight: .regular,
+         color: NSColor(cgColor: color(0x7A7F98))!, centerX: winW / 2, top: 326)
+    text("처음 열면 손쉬운 사용 권한 하나만 묻습니다  ·  macOS 14 이상", size: 11, weight: .regular,
+         color: NSColor(cgColor: color(0x9A9FB6))!, centerX: winW / 2, top: 345)
 
     if withIcons {
         // 미리보기: Finder가 그릴 아이콘과 이름을 흉내 낸다
