@@ -86,6 +86,11 @@ public final class Core: NSObject {
     private var activity: [ActivityItem] = []
     private var inputRun: (agent: String, label: String, count: Int, at: Date)?
     private var lastResume: Date?
+    /// 마지막 재개와 멈춤 시각, 에이전트의 마지막 클릭 (MonoClock 초). 멈춘 화면의 포인터 표시에 쓴다
+    private var lastResumeClock: Double?
+    private var freezeClock: Double?
+    private var lastAgentClick: (CGPoint, Double)?
+    private var freezeMove: (CGPoint, Double)?
     /// 사람을 기다리는 에이전트 (훅을 부른 부모 PID)
     private var waitingAgents: [pid_t: WaitingAgent] = [:]
     /// 에이전트마다 마지막 도구 호출 시각
@@ -501,6 +506,10 @@ public final class Core: NSObject {
             ?? String(localized: "최근 30분 동안 에이전트가 한 일")
         overlays.showFreeze(reason: FreezeState.displayReason(reason), touchID: config.agent.touchIDResume,
                             activity: activity.filter { $0.at >= since }, activityTitle: title)
+        // 이미 눌렀는지, 누르기 전에 멈췄는지 보여 준다
+        freezeClock = MonoClock.now()
+        freezeMove = gate.agentLastMove.map { ($0.location, $0.time) }
+        showFreezeMarks()
         haptic()
         note("멈춤: \(reason), 세운 프로세스 \(stopped.count)개")
         audit("freeze", ["reason": reason, "stopped": stopped.map(String.init).joined(separator: ","),
@@ -526,6 +535,9 @@ public final class Core: NSObject {
         freezeState = FreezeState()
         saveFreeze()
         lastResume = Date()
+        lastResumeClock = MonoClock.now()
+        freezeClock = nil
+        freezeMove = nil
         gate.setFrozen(false)
         refreshEngineContext()
         overlays.hideFreeze()
@@ -579,6 +591,7 @@ public final class Core: NSObject {
 
     private func agentInput(_ input: AgentInput) {
         if input.kind == .click, overlays.watching { overlays.watchClick(input.location, blocked: input.blocked) }
+        if input.kind == .click { notePointerClick(input) }
         if processes.known[input.pid] == nil, processes.classify(input.pid) == .agent {
             _ = processes.register(pid: input.pid, via: "합성 입력")
         }
@@ -601,6 +614,24 @@ public final class Core: NSObject {
         }
         inputRun = (name, label, 1, now)
         record(name, label + front)
+    }
+
+    /// 에이전트의 클릭을 포인터 표시에 반영한다
+    private func notePointerClick(_ input: AgentInput) {
+        if input.blocked {
+            // 멈춘 뒤에도 누르려 했지만 막은 곳
+            if freezeState.frozen { overlays.addPointerMark(PointerMark(kind: .blocked, location: input.location, age: 0)) }
+            return
+        }
+        guard processes.classify(input.pid) == .agent else { return }
+        lastAgentClick = (input.location, input.time)
+        // 멈추기 직전에 통과한 클릭이 멈춘 뒤에야 여기 닿으면 표시를 다시 셈한다
+        if freezeState.frozen, let f = freezeClock, input.time <= f { showFreezeMarks() }
+    }
+
+    private func showFreezeMarks() {
+        guard let f = freezeClock else { return }
+        overlays.showPointerMarks(PointerMarks.atFreeze(now: f, since: lastResumeClock, lastClick: lastAgentClick, lastMove: freezeMove))
     }
 
     private func record(_ agent: String, _ text: String) {

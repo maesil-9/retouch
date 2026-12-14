@@ -74,6 +74,7 @@ public final class EventGate: @unchecked Sendable {
     private var _secureDialogFront = false
     private var _counters = GateCounters()
     private var _agentLastInput: Double = 0
+    private var _agentLastMove: (CGPoint, Double)?
     private var _windows: [WindowBox] = []
     private var _hotkey: (code: Int64, flags: CGEventFlags)?
     /// 제스처 탭이 켜져 있어야 하는지 (두 손가락으로 그리는 중)
@@ -294,6 +295,12 @@ public final class EventGate: @unchecked Sendable {
     /// 에이전트 입력이 마지막으로 들어온 시각 (MonoClock 초)
     public var agentLastInput: Double { withLock { _agentLastInput } }
 
+    /// 에이전트가 포인터를 마지막으로 옮긴 곳과 시각 (MonoClock 초). onAgentInput과 달리 솎지 않는다.
+    /// 멈췄을 때 '누르기 전에 멈춘 곳'을 보이는 데 쓴다. 누른 채 끄는 이동은 넣지 않는다
+    public var agentLastMove: (location: CGPoint, time: Double)? {
+        withLock { _agentLastMove.map { (location: $0.0, time: $0.1) } }
+    }
+
     // MARK: Retouch가 보내는 이벤트
 
     /// 표시를 달아 보낸다. EventGate는 이 이벤트를 다시 붙잡지 않는다.
@@ -368,6 +375,10 @@ public final class EventGate: @unchecked Sendable {
         }
 
         if !block { trackSyntheticHolds(raw, event) }
+        if !block, c == .agent, raw == CGEventType.mouseMoved.rawValue {
+            let loc = event.location
+            withLock { _agentLastMove = (loc, now) }
+        }
         if c == .agent || block { notifyAgent(raw, event, pid: pid, now: now, blocked: block) }
         if block {
             withLock { _counters.blockedSynthetic += 1 }

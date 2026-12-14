@@ -144,6 +144,8 @@ final class Overlays {
         for s in NSScreen.screens {
             let panel = OverlayPanel(frame: s.frame, level: Levels.border)
             let v = FreezeBorderView(frame: CGRect(origin: .zero, size: s.frame.size))
+            v.screenFrame = s.frame
+            v.marks = pointerMarks
             v.text = touchID
                 ? String(localized: "에이전트 멈춤 · \(reason) — 계속하려면 트랙패드에 ✓ 또는 Touch ID")
                 : String(localized: "에이전트 멈춤 · \(reason) — 계속하려면 트랙패드에 ✓")
@@ -157,6 +159,7 @@ final class Overlays {
             panel.contentView?.addSubview(v)
             panel.orderFrontRegardless()
             borders.append(panel)
+            borderViews.append(v)
         }
     }
 
@@ -169,6 +172,63 @@ final class Overlays {
     func hideFreeze() {
         borders.forEach { $0.orderOut(nil) }
         borders.removeAll()
+        borderViews.removeAll()
+        pointerMarks.removeAll()
+        markTimer?.invalidate()
+        markTimer = nil
+    }
+
+    // MARK: 마지막 포인터 표시 (멈춤 화면 위)
+
+    private var borderViews: [FreezeBorderView] = []
+    private var pointerMarks: [FreezeBorderView.ShownMark] = []
+    private var markTimer: Timer?
+
+    /// 멈춘 순간의 표시(누른 곳, 누르기 전에 멈춘 곳)를 띄우거나 고친다. 잠깐 보인 뒤 사라진다.
+    /// 막은 클릭 표시는 그대로 두고, 이미 떠 있던 같은 표시는 다시 퍼지지 않게 처음 시각을 이어 쓴다
+    func showPointerMarks(_ marks: [PointerMark]) {
+        guard !muted, !borderViews.isEmpty else { return }
+        let now = Date()
+        let kept = pointerMarks.filter { $0.mark.kind == .blocked }
+        let fresh = marks.map { m in
+            FreezeBorderView.ShownMark(mark: m, point: appKitPoint(m.location),
+                                       shown: pointerMarks.first { $0.mark.kind == m.kind && $0.mark.location == m.location }?.shown ?? now)
+        }
+        pointerMarks = fresh + kept
+        pushMarks(changed: true)
+    }
+
+    /// 멈춘 뒤에 생긴 표시(막은 클릭)를 더한다
+    func addPointerMark(_ mark: PointerMark) {
+        guard !muted, !borderViews.isEmpty else { return }
+        pointerMarks.append(FreezeBorderView.ShownMark(mark: mark, point: appKitPoint(mark.location), shown: Date()))
+        if pointerMarks.count > 8 { pointerMarks.removeFirst(pointerMarks.count - 8) }
+        pushMarks(changed: true)
+    }
+
+    private func pushMarks(changed: Bool = false) {
+        let now = Date()
+        let count = pointerMarks.count
+        pointerMarks.removeAll { now.timeIntervalSince($0.shown) > FreezeBorderView.markHold + FreezeBorderView.markFade }
+        // 퍼지는 동안과 사라지는 동안만 다시 그린다
+        let animating = pointerMarks.contains {
+            let t = now.timeIntervalSince($0.shown)
+            return t < FreezeBorderView.markPulse || t > FreezeBorderView.markHold
+        }
+        if changed || animating || pointerMarks.count != count {
+            for v in borderViews {
+                let before = v.markRegion()
+                v.marks = pointerMarks
+                let region = before.union(v.markRegion())
+                if !region.isNull { v.setNeedsDisplay(region) }
+            }
+        }
+        if pointerMarks.isEmpty {
+            markTimer?.invalidate()
+            markTimer = nil
+        } else if markTimer == nil {
+            markTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.pushMarks() }
+        }
     }
 
     // MARK: 승인 패널 (버튼 없음, 키보드 단축키 없음)
@@ -518,7 +578,21 @@ final class HumanOnlyCheckbox: NSButton {
 
 final class FreezeBorderView: NSView {
     static let maxActivity = 10
+    /// 포인터 표시를 또렷이 보이는 시간과 사라지는 시간
+    static let markHold: TimeInterval = 10
+    static let markFade: TimeInterval = 1.5
+    static let markPulse: TimeInterval = 0.7
+
+    struct ShownMark {
+        var mark: PointerMark
+        /// AppKit 전역 좌표
+        var point: CGPoint
+        var shown: Date
+    }
+
     var text = ""
+    var screenFrame = CGRect.zero
+    var marks: [ShownMark] = []
     var activityTitle = ""
     /// (시각, 에이전트, 한 일)
     var activity: [(String, String, String)] = []
@@ -537,6 +611,130 @@ final class FreezeBorderView: NSView {
         NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8).fill()
         s.draw(at: CGPoint(x: box.minX + 14, y: box.minY + 6))
         drawActivity(below: box.minY - 14)
+        drawMarks()
+    }
+
+    // MARK: 포인터 표시
+
+    private func local(_ m: ShownMark) -> CGPoint {
+        CGPoint(x: m.point.x - screenFrame.minX, y: m.point.y - screenFrame.minY)
+    }
+
+    /// 표시가 차지하는 영역 (다시 그릴 곳)
+    func markRegion() -> CGRect {
+        var r = CGRect.null
+        for m in marks where bounds.contains(local(m)) {
+            let p = local(m)
+            r = r.union(CGRect(x: p.x - 360, y: p.y - 60, width: 720, height: 120))
+        }
+        return r
+    }
+
+    static func markAlpha(_ t: TimeInterval) -> CGFloat {
+        t <= markHold ? 1 : CGFloat(max(0, 1 - (t - markHold) / markFade))
+    }
+
+    static func markColor(_ k: PointerMark.Kind) -> NSColor {
+        switch k {
+        case .clicked: NSColor.systemOrange
+        case .stoppedBefore: NSColor.systemGreen
+        case .blocked: NSColor.systemRed
+        }
+    }
+
+    private func drawMarks() {
+        let now = Date()
+        let shown = marks.map { (mark: $0.mark, p: local($0), t: now.timeIntervalSince($0.shown)) }.filter { bounds.contains($0.p) }
+        // 누른 곳에서 누르기 전에 멈춘 곳까지 옮긴 길
+        if let c = shown.first(where: { $0.mark.kind == .clicked }), let s = shown.first(where: { $0.mark.kind == .stoppedBefore }) {
+            let a = Self.markAlpha(max(c.t, s.t))
+            let dx = s.p.x - c.p.x, dy = s.p.y - c.p.y
+            let len = hypot(dx, dy)
+            if len > 48 {
+                // 고리 바깥에서 시작하고 끝난다. 밝은 바탕에서도 보이게 어두운 선 위에 흰 점선을 얹는다
+                let ux = dx / len, uy = dy / len
+                let path = NSBezierPath()
+                path.move(to: CGPoint(x: c.p.x + ux * 24, y: c.p.y + uy * 24))
+                path.line(to: CGPoint(x: s.p.x - ux * 24, y: s.p.y - uy * 24))
+                path.lineCapStyle = .round
+                path.lineWidth = 4
+                NSColor.black.withAlphaComponent(0.25 * a).setStroke()
+                path.stroke()
+                path.lineWidth = 2
+                path.setLineDash([6, 5], count: 2, phase: 0)
+                NSColor.white.withAlphaComponent(0.9 * a).setStroke()
+                path.stroke()
+            }
+        }
+        // 이름표는 잇는 선 반대쪽에 둔다
+        for m in shown {
+            let other = shown.first { o in
+                (m.mark.kind == .clicked && o.mark.kind == .stoppedBefore) || (m.mark.kind == .stoppedBefore && o.mark.kind == .clicked)
+            }
+            drawMark(m.mark, at: m.p, elapsed: m.t, labelLeft: other.map { $0.p.x > m.p.x } ?? false)
+        }
+    }
+
+    private func drawMark(_ mark: PointerMark, at p: CGPoint, elapsed t: TimeInterval, labelLeft: Bool) {
+        let a = Self.markAlpha(t)
+        guard a > 0 else { return }
+        let color = Self.markColor(mark.kind)
+        func circle(_ r: CGFloat) -> NSBezierPath { NSBezierPath(ovalIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
+        // 처음에는 퍼지는 고리로 눈길을 끈다
+        if t < Self.markPulse {
+            let k = CGFloat(t / Self.markPulse)
+            let ring = circle(18 + 34 * k)
+            ring.lineWidth = 3
+            color.withAlphaComponent(0.8 * (1 - k)).setStroke()
+            ring.stroke()
+        }
+        let r: CGFloat = 16
+        // 어떤 바탕 위에서도 보이게 흰 테두리를 먼저 그린다
+        let outline = circle(r)
+        outline.lineWidth = 6
+        NSColor.white.withAlphaComponent(0.85 * a).setStroke()
+        outline.stroke()
+        let ring = circle(r)
+        ring.lineWidth = 3
+        switch mark.kind {
+        case .clicked:
+            color.withAlphaComponent(0.3 * a).setFill()
+            ring.fill()
+            color.withAlphaComponent(a).setStroke()
+            ring.stroke()
+            color.withAlphaComponent(a).setFill()
+            circle(5).fill()
+        case .stoppedBefore:
+            ring.setLineDash([5, 4], count: 2, phase: 0)
+            color.withAlphaComponent(a).setStroke()
+            ring.stroke()
+            color.withAlphaComponent(a).setFill()
+            circle(3).fill()
+        case .blocked:
+            color.withAlphaComponent(a).setStroke()
+            ring.stroke()
+            let x = NSBezierPath()
+            x.move(to: CGPoint(x: p.x - 7, y: p.y - 7)); x.line(to: CGPoint(x: p.x + 7, y: p.y + 7))
+            x.move(to: CGPoint(x: p.x - 7, y: p.y + 7)); x.line(to: CGPoint(x: p.x + 7, y: p.y - 7))
+            x.lineWidth = 3
+            x.lineCapStyle = .round
+            x.stroke()
+        }
+        // 이름표: 정한 쪽에 두되 화면 밖으로 나가면 반대쪽으로
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+                                                    .foregroundColor: NSColor.white.withAlphaComponent(a)]
+        let s = NSAttributedString(string: mark.label, attributes: attrs)
+        let size = s.size()
+        let w = size.width + 22
+        let right = p.x + r + 10, left = p.x - r - 10 - w
+        var x = labelLeft ? left : right
+        if x + w > bounds.maxX - 10 { x = left }
+        if x < bounds.minX + 10 { x = right }
+        var box = CGRect(x: x, y: p.y - size.height / 2 - 5, width: w, height: size.height + 10)
+        box.origin.y = min(max(box.minY, bounds.minY + 10), bounds.maxY - box.height - 10)
+        (color.blended(withFraction: 0.2, of: .black) ?? color).withAlphaComponent(0.94 * a).setFill()
+        NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2).fill()
+        s.draw(at: CGPoint(x: box.minX + 11, y: box.minY + 5))
     }
 
     /// 멈추기 전 에이전트가 한 일을 배너 아래 카드에 적는다

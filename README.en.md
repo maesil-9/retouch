@@ -114,7 +114,7 @@ While a computer-use agent (Claude, ChatGPT, and others) is operating your scree
 
 You can freeze from anywhere: your palm, the menu, the keyboard shortcut, or the command line. Only a ✓ drawn on the trackpad by a person, or Touch ID, can resume. Clicks or keystrokes synthesized by an agent cannot.
 
-When frozen, the screen shows what the agent has done since the last resume (tool calls, clicks, keystrokes).
+When frozen, the screen shows what the agent has done since the last resume (tool calls, clicks, keystrokes). For 10 seconds it also marks where the agent last clicked (orange ring) and where it moved the pointer afterward without clicking (dashed green ring), so you can tell at a glance whether it already clicked or was stopped before clicking.
 
 **Connecting Claude Code.** In Settings > Agents, click Connect next to Claude Code to add Retouch's hooks and MCP server to your Claude Code settings.
 

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import RetouchCoreKit
 import RetouchIPC
@@ -214,5 +215,54 @@ struct ApprovalGrantTests {
         q.deny()
         #expect(!q.grantChosen)
         #expect(q.grants.isEmpty)
+    }
+}
+
+/// 멈춘 순간의 포인터 표시: 이미 눌렀는지, 누르기 전에 멈췄는지
+struct PointerMarksTests {
+    let a = CGPoint(x: 100, y: 200)
+    let b = CGPoint(x: 640, y: 420)
+
+    func kinds(_ m: [PointerMark]) -> [PointerMark.Kind] { m.map(\.kind) }
+
+    @Test func clickedThenMovedAway() {
+        let m = PointerMarks.atFreeze(now: 100, since: nil, lastClick: (a, 97), lastMove: (b, 99.5))
+        #expect(kinds(m) == [.clicked, .stoppedBefore])
+        #expect(m[0].location == a && m[1].location == b)
+        #expect(abs(m[0].age - 3) < 1e-9)
+    }
+
+    @Test func movedThenClickedSameSpotShowsOnlyClick() {
+        let m = PointerMarks.atFreeze(now: 100, since: nil, lastClick: (a, 99), lastMove: (a, 98.9))
+        #expect(kinds(m) == [.clicked])
+    }
+
+    @Test func smallDriftAfterClickIsTheSameSpot() {
+        let m = PointerMarks.atFreeze(now: 100, since: nil, lastClick: (a, 99), lastMove: (CGPoint(x: a.x + 3, y: a.y + 4), 99.5))
+        #expect(kinds(m) == [.clicked])
+    }
+
+    @Test func movedWithoutClickingIsStoppedBefore() {
+        let m = PointerMarks.atFreeze(now: 100, since: nil, lastClick: nil, lastMove: (b, 99))
+        #expect(kinds(m) == [.stoppedBefore])
+    }
+
+    @Test func oldInputIsNotShown() {
+        let m = PointerMarks.atFreeze(now: 100, since: nil, lastClick: (a, 60), lastMove: (b, 69))
+        #expect(m.isEmpty)
+        // 오래된 클릭 뒤 새 이동만 있으면 누르기 전에 멈춘 곳만 보인다
+        let n = PointerMarks.atFreeze(now: 100, since: nil, lastClick: (a, 60), lastMove: (b, 95))
+        #expect(kinds(n) == [.stoppedBefore])
+    }
+
+    @Test func inputBeforeLastResumeIsNotShown() {
+        let m = PointerMarks.atFreeze(now: 100, since: 98, lastClick: (a, 97), lastMove: (b, 97.5))
+        #expect(m.isEmpty)
+    }
+
+    @Test func labelsSayWhenItWasPressed() {
+        #expect(PointerMark(kind: .clicked, location: a, age: 0.4).label == "이미 누름 · 멈추기 직전")
+        #expect(PointerMark(kind: .clicked, location: a, age: 2.6).label == "이미 누름 · 멈추기 3초 전")
+        #expect(PointerMark(kind: .stoppedBefore, location: b, age: 1).label == "누르기 전에 멈춤")
     }
 }
