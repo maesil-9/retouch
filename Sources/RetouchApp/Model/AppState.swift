@@ -28,6 +28,10 @@ final class AppState {
     var hookState: HookInstallState = .notInstalled
     var mcpInstalled = false
     var integrationError: String?
+    /// 훅과 MCP를 함께 본 연결 상태. ~/.claude.json이 클 수 있어 설정 화면을 열 때와 바꾼 뒤에만 읽는다
+    var claude: ClaudeConnection?
+    /// 방금 연결해서 Claude Code를 다시 시작하라고 알려야 하는지
+    var claudeNeedsRestart = false
 
     // MARK: 로그인 항목
 
@@ -239,19 +243,25 @@ final class AppState {
 
     /// 훅 상태는 작은 파일 두 개만 읽으므로 자주 본다. MCP 등록은 ~/.claude.json(클 수 있다)을 읽으므로 물을 때만 본다
     func refreshHookState(includingMCP: Bool = true) async {
-        let (hook, mcp) = await Task.detached { () -> (HookInstallState, Bool?) in
-            (ClaudeIntegration.hookState(), includingMCP ? ClaudeIntegration.mcpInstalled() : nil)
-        }.value
-        hookState = hook
-        if let mcp { mcpInstalled = mcp }
+        if includingMCP {
+            let c = await Task.detached { ClaudeIntegration.connection() }.value
+            claude = c
+            hookState = c.hook
+            mcpInstalled = c.mcpCommand != nil
+        } else {
+            let hook = await Task.detached { ClaudeIntegration.hookState() }.value
+            hookState = hook
+            claude?.hook = hook
+        }
     }
 
-    func runIntegration(_ label: String, _ work: @escaping @Sendable () throws -> Void) {
+    func runIntegration(_ label: String, onSuccess: (() -> Void)? = nil, _ work: @escaping @Sendable () throws -> Void) {
         integrationError = nil
         Task {
             do {
                 try await Task.detached { try work() }.value
                 show(notice: "\(label) 완료")
+                onSuccess?()
             } catch {
                 integrationError = "\(label) 실패: \(error.localizedDescription)"
             }
@@ -259,15 +269,29 @@ final class AppState {
         }
     }
 
-    var hookSummary: String {
-        switch hookState {
-        case .notInstalled: return "훅 설치 안 됨"
-        case .installed, .managed:
-            let kind = { if case .managed = hookState { return "관리형 설정의 훅" } else { return "훅" } }()
-            if let seen = status?.hookSeen { return "\(kind) 사용 중 (마지막 호출 \(Fmt.relative(seen)))" }
-            return "\(kind) 설치됨, 아직 호출 없음"
+    /// 훅과 MCP를 한 번에 넣는다. 이미 열린 Claude Code는 다시 시작해야 읽는다
+    func connectClaude() {
+        runIntegration("Claude Code 연결", onSuccess: { [weak self] in self?.claudeNeedsRestart = true }) {
+            try ClaudeIntegration.connect()
         }
     }
+
+    func disconnectClaude() {
+        runIntegration("Claude Code 연결 해제", onSuccess: { [weak self] in self?.claudeNeedsRestart = false }) {
+            try ClaudeIntegration.disconnect()
+        }
+    }
+
+    /// 메뉴에서 보여 줄 연결 상태. nil이면 아직 연결되지 않았다
+    var claudeConnectedSummary: String? {
+        switch hookState {
+        case .notInstalled: return nil
+        case .installed, .managed:
+            if let seen = status?.hookSeen { return "연결됨 (마지막 호출 \(Fmt.relative(seen)))" }
+            return "연결됨, 아직 호출 없음"
+        }
+    }
+
 
     // MARK: 설정 저장
 

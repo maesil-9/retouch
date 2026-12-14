@@ -146,7 +146,11 @@ struct MenuBarContent: View {
 
     @ViewBuilder private var agentSection: some View {
         Section("에이전트") {
-            Text("Claude Code: \(state.hookSummary)")
+            if let s = state.claudeConnectedSummary {
+                Text("Claude Code: \(s)")
+            } else {
+                Button("Claude Code에 연결…") { WindowManager.shared.showSettings(.agent) }
+            }
             if let s = state.status {
                 Text("MCP 클라이언트 \(s.mcpClients.count)개 연결")
                 if s.control == .human && !s.freeze.frozen {

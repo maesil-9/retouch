@@ -270,3 +270,25 @@ struct GestureIcon: View {
             .background(tint.gradient, in: RoundedRectangle(cornerRadius: 6))
     }
 }
+
+/// 복사 단추가 달린 고정폭 코드 조각 (설정 파일에 붙여 넣을 JSON 등)
+struct CopyableCode: View {
+    let text: String
+
+    var body: some View {
+        if text.isEmpty {
+            Text("조각을 만들지 못했습니다").foregroundStyle(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ScrollView(.horizontal) {
+                    Text(text)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding(8)
+                }
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                Button("복사") { SystemLinks.copy(text) }
+            }
+        }
+    }
+}

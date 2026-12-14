@@ -8,7 +8,8 @@ import SwiftUI
 struct AgentPane: View {
     @Environment(AppState.self) private var state
     @State private var showSnippet = false
-    @State private var confirmHookRemoval = false
+    @State private var showDetails = false
+    @State private var confirmDisconnect = false
 
     static let threatModel = "Retouch는 실수하거나 화면을 잘못 읽은 에이전트를 사람이 즉시 세우는 안전장치다. 같은 사용자 계정에서 셸을 쥔 채 작정하고 우회하는 프로그램을 가두는 보안 경계는 아니다."
 
@@ -27,6 +28,10 @@ struct AgentPane: View {
             }
 
             statusSection
+
+            connectionSection
+
+            approvalSection
 
             Section {
                 Toggle("에이전트 안전 기능", isOn: $state.config.agent.safetyEnabled)
@@ -62,16 +67,6 @@ struct AgentPane: View {
             }
 
             Section {
-                StringListEditor(items: $state.config.agent.gestureApproval, placeholder: "예: Bash(npm test:*)",
-                                 emptyText: "비어 있습니다. 모든 승인은 Claude Code의 원래 확인 창으로 갑니다.",
-                                 monospaced: true, validate: ApprovalPattern.validate)
-            } header: {
-                Text("제스처로 승인할 도구")
-            } footer: {
-                Footnote("도구 이름과 인자 패턴으로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. Retouch는 결제나 삭제 같은 위험을 스스로 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구처럼 무엇이든 하는 도구를 통째로 넣을 수는 없습니다. 목록에 맞는 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜨고, 트랙패드 ✓로 허용, ✗나 60초 경과로 거부합니다. 목록에 없는 호출은 Claude Code의 원래 확인 창으로 갑니다.")
-            }
-
-            Section {
                 StringListEditor(items: $state.config.agent.notAgents, placeholder: "번들 id", showsApps: true, allowsAppPicker: true)
             } header: {
                 Text("에이전트로 보지 않을 앱")
@@ -88,7 +83,7 @@ struct AgentPane: View {
                 Footnote("이 앱이 합성 입력을 보내면 에이전트로 봅니다. 훅과 MCP로 연결한 프로세스는 저절로 더해집니다.")
             }
 
-            claudeSection
+            otherClientsSection
 
             Section("한계") {
                 Text(Self.limitations)
@@ -99,12 +94,10 @@ struct AgentPane: View {
         }
         .formStyle(.grouped)
         .task { await state.refreshHookState() }
-        .confirmationDialog("Claude Code 훅을 지울까요?", isPresented: $confirmHookRemoval) {
-            Button("훅 제거", role: .destructive) {
-                state.runIntegration("훅 제거") { try ClaudeIntegration.uninstallHook() }
-            }
+        .confirmationDialog("Claude Code 연결을 끊을까요?", isPresented: $confirmDisconnect) {
+            Button("연결 해제", role: .destructive) { state.disconnectClaude() }
         } message: {
-            Text("훅이 없으면 멈춤 중에도 Claude Code의 도구 호출을 막지 못하고, 트랙패드 승인도 쓸 수 없습니다.")
+            Text("연결을 끊으면 멈춤 중에도 Claude Code의 도구 호출을 막지 못하고, 트랙패드 승인과 '이거'도 쓸 수 없습니다.")
         }
     }
 
@@ -163,10 +156,81 @@ struct AgentPane: View {
         }
     }
 
-    // MARK: Claude Code
+    // MARK: 에이전트 연결
 
-    @ViewBuilder private var claudeSection: some View {
+    @ViewBuilder private var connectionSection: some View {
         Section {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: "terminal")
+                    .font(.title3)
+                    .frame(width: 28)
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Claude Code").fontWeight(.medium)
+                    Text(connectionDetail).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                StatusDot(ok: connectionKind == .connected, text: connectionTitle, warn: connectionKind != .connected)
+            }
+            HStack {
+                switch connectionKind {
+                case .connected:
+                    Button("연결 해제…", role: .destructive) { confirmDisconnect = true }
+                        .disabled(state.claude?.hookIsManaged == true)
+                case .stale:
+                    Button("다시 연결") { state.connectClaude() }.buttonStyle(.borderedProminent)
+                case .notConnected, .partial:
+                    Button("Claude Code에 연결") { state.connectClaude() }.buttonStyle(.borderedProminent)
+                }
+                Spacer()
+            }
+            if state.claudeNeedsRestart {
+                Callout(.info, title: "Claude Code를 다시 시작하세요") {
+                    Text("이미 열려 있는 Claude Code 세션은 새 설정을 읽지 못합니다. 세션을 끝내고 다시 시작하면 적용됩니다.")
+                }
+            }
+            if let e = state.integrationError {
+                Text(e).font(.caption).foregroundStyle(.red)
+            }
+            Footnote("연결하면 Retouch가 Claude Code 설정 파일(~/.claude/settings.json, ~/.claude.json)에 훅과 MCP 서버를 넣습니다. 그러면 멈춤 중에 Claude Code의 도구 호출을 막고, 아래 목록에 맞는 호출을 트랙패드 ✓와 ✗로 승인하고, '이거'로 가리킨 것을 Claude Code가 가져갈 수 있습니다.")
+
+            DisclosureGroup("자세히", isExpanded: $showDetails) {
+                detailRows.padding(.top, 4)
+            }
+        } header: {
+            Text("에이전트 연결")
+        }
+    }
+
+    private var connectionKind: ClaudeConnection.Kind { state.claude?.kind ?? .notConnected }
+
+    private var connectionTitle: String {
+        switch connectionKind {
+        case .connected: "연결됨"
+        case .partial: "일부만 연결됨"
+        case .stale: "다시 연결 필요"
+        case .notConnected: "연결 안 됨"
+        }
+    }
+
+    private var connectionDetail: String {
+        switch connectionKind {
+        case .connected:
+            if let seen = state.status?.hookSeen { return "마지막 호출 \(Fmt.relative(seen))" }
+            return "아직 호출 없음. Claude Code가 도구를 한 번 쓰면 여기에 표시됩니다"
+        case .partial:
+            return state.hookState == .notInstalled ? "MCP만 있고 훅이 없습니다" : "훅만 있고 MCP가 없습니다"
+        case .stale:
+            if state.claude?.hookIsManaged == true { return "관리형 설정의 훅이 다른 위치의 Retouch를 가리킵니다. 관리자 권한으로 고쳐야 합니다" }
+            return "다른 위치의 Retouch에 연결되어 있습니다. 앱을 옮겼다면 다시 연결하세요"
+        case .notConnected:
+            return state.claude?.claudeFound == false ? "이 맥에서 Claude Code를 쓴 흔적이 없습니다. 설치한 뒤 연결하세요" : "연결하면 트랙패드로 멈추고 승인할 수 있습니다"
+        }
+    }
+
+    /// 훅과 MCP를 따로 보고 고치는 곳 (대부분은 위의 단추 하나로 충분하다)
+    @ViewBuilder private var detailRows: some View {
+        VStack(alignment: .leading, spacing: 10) {
             LabeledContent("PreToolUse 훅") {
                 StatusDot(ok: hookInstalled, text: hookText, warn: !hookInstalled)
             }
@@ -176,22 +240,6 @@ struct AgentPane: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
-            if let seen = state.status?.hookSeen {
-                LabeledContent("마지막 호출") { Text(Fmt.relative(seen)).foregroundStyle(.secondary) }
-            }
-            HStack {
-                switch state.hookState {
-                case .notInstalled:
-                    Button("훅 설치") { state.runIntegration("훅 설치") { try ClaudeIntegration.installHook() } }
-                case .installed:
-                    Button("훅 다시 설치") { state.runIntegration("훅 설치") { try ClaudeIntegration.installHook() } }
-                    Button("훅 제거…", role: .destructive) { confirmHookRemoval = true }
-                case .managed:
-                    Text("관리형 설정에 있어 여기서는 지울 수 없습니다").font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            Footnote("훅은 ~/.claude/settings.json에 들어갑니다. 멈춤 중에는 모든 도구 호출을 거부하고, 허용 목록에 맞는 호출은 트랙패드 ✓와 ✗로 결정합니다. 코어가 응답하지 않으면 저장된 멈춤 상태를 읽어 판단합니다.")
-
             LabeledContent("MCP 서버") {
                 StatusDot(ok: state.mcpInstalled, text: state.mcpInstalled ? "등록됨" : "등록 안 됨", warn: true)
             }
@@ -199,31 +247,12 @@ struct AgentPane: View {
                 let clients = state.status?.mcpClients ?? []
                 Text(clients.isEmpty ? "없음" : clients.joined(separator: ", ")).foregroundStyle(.secondary)
             }
-            HStack {
-                if state.mcpInstalled {
-                    Button("MCP 제거") { state.runIntegration("MCP 제거") { try ClaudeIntegration.uninstallMCP() } }
-                } else {
-                    Button("MCP 설치") { state.runIntegration("MCP 설치") { try ClaudeIntegration.installMCP() } }
-                }
-            }
-            Footnote("MCP는 협조하는 에이전트용입니다. '이거'로 가리킨 컨텍스트 받기, 현재 단계 공유, 멈춤 상태 조회만 합니다. 승인 도구는 없습니다.")
+            Footnote("훅은 멈춤 중에 모든 도구 호출을 거부하고, 허용 목록에 맞는 호출을 트랙패드로 결정합니다. 코어가 응답하지 않으면 저장된 멈춤 상태를 읽어 판단합니다. MCP는 '이거'로 가리킨 컨텍스트 받기, 현재 단계 공유, 멈춤 상태 조회만 합니다. 승인 도구는 없습니다.")
 
             DisclosureGroup("관리형 설정으로 넣기 (관리자 권한 필요)", isExpanded: $showSnippet) {
                 VStack(alignment: .leading, spacing: 8) {
                     Footnote("셸을 가진 에이전트가 훅을 지우기 어렵게 하려면, 아래 조각을 관리형 설정 파일 /Library/Application Support/ClaudeCode/managed-settings.json에 넣으세요. 이 파일은 관리자 권한이 있어야 고칠 수 있습니다.")
-                    let snippet = ClaudeIntegration.managedSettingsSnippet()
-                    if snippet.isEmpty {
-                        Text("조각을 만들지 못했습니다").foregroundStyle(.secondary)
-                    } else {
-                        ScrollView(.horizontal) {
-                            Text(snippet)
-                                .font(.system(.caption, design: .monospaced))
-                                .textSelection(.enabled)
-                                .padding(8)
-                        }
-                        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-                        Button("복사") { SystemLinks.copy(snippet) }
-                    }
+                    CopyableCode(text: ClaudeIntegration.managedSettingsSnippet())
                 }
                 .padding(.top, 4)
             }
@@ -234,11 +263,32 @@ struct AgentPane: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
-            if let e = state.integrationError {
-                Text(e).font(.caption).foregroundStyle(.red)
-            }
+        }
+    }
+
+    // MARK: 승인 허용 목록
+
+    @ViewBuilder private var approvalSection: some View {
+        @Bindable var state = state
+        Section {
+            StringListEditor(items: $state.config.agent.gestureApproval, placeholder: "예: Bash(npm test:*)",
+                             emptyText: "비어 있습니다. 모든 승인은 Claude Code의 원래 확인 창으로 갑니다.",
+                             monospaced: true, validate: ApprovalPattern.validate)
         } header: {
-            Text("Claude Code 연결")
+            Text("트랙패드로 승인할 도구")
+        } footer: {
+            Footnote("도구 이름과 인자 패턴으로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. Retouch는 결제나 삭제 같은 위험을 스스로 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구처럼 무엇이든 하는 도구를 통째로 넣을 수는 없습니다. 목록에 맞는 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜨고, 트랙패드 ✓로 허용, ✗나 60초 경과로 거부합니다. 목록에 없는 호출은 Claude Code의 원래 확인 창으로 갑니다.")
+        }
+    }
+
+    // MARK: 다른 MCP 클라이언트
+
+    @ViewBuilder private var otherClientsSection: some View {
+        Section {
+            Footnote("MCP를 지원하는 다른 에이전트도 Retouch의 MCP 서버를 쓸 수 있습니다. 그 에이전트의 MCP 설정 파일에 아래 조각을 넣으세요. 멈춤은 연결과 상관없이 모든 에이전트에 걸립니다.")
+            CopyableCode(text: ClaudeIntegration.mcpConfigSnippet())
+        } header: {
+            Text("다른 에이전트 (MCP)")
         }
     }
 
