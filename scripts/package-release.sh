@@ -24,7 +24,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ -z "$(git status --p
   echo "소스 묶음: 커밋 $(git rev-parse --short HEAD)"
 else
   echo "깃 작업 트리가 깨끗하지 않아 파일 목록으로 묶습니다" >&2
-  SRC=(Package.swift Sources Tests Recordings Resources scripts Release docs README.md CHANGELOG.md LICENSE NOTICE .gitignore)
+  SRC=(Package.swift Sources Tests Recordings Resources scripts Release docs README.md README.ko.md CHANGELOG.md LICENSE NOTICE .gitignore)
   [ -f Package.resolved ] && SRC+=(Package.resolved)
   COPYFILE_DISABLE=1 tar -czf "$OUT/Retouch-$VERSION-source.tar.gz" --no-mac-metadata --exclude '.DS_Store' \
     -s ",^,Retouch-$VERSION/," "${SRC[@]}"

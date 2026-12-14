@@ -66,6 +66,8 @@ scripts/package-release.sh                                     # dist/<버전>/:
 
 그다음 `CHANGELOG.md`를 고치고, 태그(`v1.0.3` 꼴)를 달고, `dist/<버전>/`의 DMG, 소스 묶음, `SHA256SUMS.txt`를 GitHub 릴리스에 올립니다.
 
+릴리스를 올린 뒤 [maesil-9/homebrew-tap](https://github.com/maesil-9/homebrew-tap)의 `Casks/retouch.rb`에서 `version`과 `sha256`(`SHA256SUMS.txt`의 DMG 값)을 바꿔 푸시합니다. `brew livecheck --cask maesil-9/tap/retouch`가 새 버전을 알아보는지, `brew fetch --cask maesil-9/tap/retouch`가 해시 검사를 통과하는지 확인합니다.
+
 ## 시험
 
 `swift test`는 다음을 돌립니다.

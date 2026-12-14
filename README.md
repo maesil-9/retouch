@@ -1,157 +1,185 @@
 <p align="center">
-  <img src="docs/images/icon.png" width="128" alt="Retouch 아이콘">
+  <img src="docs/images/icon.png" width="128" alt="Retouch icon">
 </p>
 
 <h1 align="center">Retouch</h1>
 
 <p align="center">
-  트랙패드와 Magic Mouse에 멀티터치 제스처를 더하는 macOS 앱<br>
-  <a href="https://github.com/maesil-9/retouch/releases/latest"><b>최신 버전 내려받기</b></a>
-  · macOS 14 이상 · Apple 실리콘과 Intel
+  Control AI agents by hand, from your Mac's trackpad.<br>
+  Plus jitouch's multitouch gestures, rebuilt for today's macOS.
 </p>
-
-**한국어** | [English](README.en.md)
-
-Retouch는 [jitouch](https://github.com/JitouchApp/Jitouch)를 오늘의 macOS에 맞게 처음부터 새로 만든 앱입니다. jitouch의 기본 제스처를 옮기고, Magic Trackpad를 지원합니다. 화면을 조작하는 AI 에이전트를 사람이 트랙패드로 바로 멈추고 승인하는 안전 기능도 더했습니다.
 
 <p align="center">
-  <img src="docs/images/settings-trackpad.png" width="720" alt="설정의 트랙패드 화면">
+  <a href="https://github.com/maesil-9/retouch/releases/latest"><b>Download the latest version</b></a>
+  · <code>brew install --cask maesil-9/tap/retouch</code><br>
+  macOS 14 or later · Apple silicon and Intel · Free and open source
 </p>
 
-## 설치
+**English** | [한국어](README.ko.md)
 
-1. [Releases](https://github.com/maesil-9/retouch/releases/latest)에서 `Retouch-<버전>.dmg`를 내려받습니다.
-2. DMG를 열고, Retouch를 오른쪽 응용 프로그램 폴더로 끌어다 놓습니다.
+Retouch gives you a physical way to stay in control of the AI agents working on your Mac.
 
-   <img src="docs/images/install.png" width="520" alt="DMG 설치 창">
+- **Freeze.** Cover the trackpad with your palm. Agent input stops at once, the screen edges turn red, and you see what the agent just did.
+- **Approve or deny.** When an agent asks for permission, draw ✓ or X on the trackpad. Only a hand on the trackpad, or Touch ID, counts. Clicks and keystrokes an agent synthesizes can't approve anything.
+- **Point and ask.** Hold three fingers on anything on screen to hand it to Claude Code. Draw ? to bring up your agent and ask.
+- **Watch.** Hold four fingers to see the agent's cursor trail and steps. You feel a haptic tap on the trackpad when an agent is waiting for you or finishes.
 
-3. 응용 프로그램 폴더에서 Retouch를 엽니다.
-4. 첫 실행 안내를 따릅니다.
-   - **손쉬운 사용 허용.** 필요한 권한은 이것 하나입니다. 안내의 단추를 누르면 시스템 설정이 열리고, 거기서 Retouch를 켭니다.
-   - **로그인할 때 열기.** 켜 두면 로그인할 때 Retouch도 함께 켜집니다.
-   - **트랙패드 설정 점검.** macOS 제스처와 겹치는 것을 알려 줍니다.
-   - **연습해 보기.**
+Claude Code, Codex CLI, Grok Build, and Antigravity CLI connect with one button. Retouch can also freeze computer-use agents (Claude, ChatGPT, and others) that move your mouse and type on your keyboard.
 
-   <img src="docs/images/onboarding.png" width="520" alt="첫 실행 안내">
+Retouch is also a ground-up rebuild of [jitouch](https://github.com/JitouchApp/Jitouch) for today's macOS. It carries over jitouch's classic gestures for the trackpad and Magic Mouse, and supports the Magic Trackpad.
 
-설치가 끝나면 메뉴 막대에 Retouch 아이콘(손 모양)이 생깁니다. 이 메뉴에서 제스처를 켜고 끄고, 1시간 동안 일시 정지하고, 에이전트를 멈추고, 터치 시각화와 설정을 열고, Retouch를 끕니다.
+The app follows the system language (English or Korean). You can change it in Settings > General > Language.
 
-**업데이트.** 메뉴 막대 아이콘 > Retouch 끄기로 끈 뒤, 새 DMG로 같은 방법으로 덮어쓰고 다시 엽니다. 설정은 그대로 남습니다.
+<p align="center">
+  <img src="docs/images/en/settings-agent.png" width="720" alt="Agents pane in Settings">
+</p>
 
-## 제스처
+## Install
 
-모든 제스처는 설정에서 켜고 끄거나 다른 동작으로 바꿀 수 있습니다. 앱마다 다르게 정할 수도 있습니다.
+### Homebrew
 
-### 트랙패드
+```bash
+brew install --cask maesil-9/tap/retouch
+```
 
-| 제스처 | 기본 동작 |
+Then open Retouch from the Applications folder and follow the first-run guide (step 4 below).
+
+### Download
+
+1. Download `Retouch-<version>.dmg` from [Releases](https://github.com/maesil-9/retouch/releases/latest).
+2. Open the DMG and drag Retouch onto the Applications folder on the right.
+
+   <img src="docs/images/en/install.png" width="520" alt="DMG install window">
+
+3. Open Retouch from the Applications folder.
+4. Follow the first-run guide.
+   - **Allow Accessibility.** This is the only permission Retouch needs. Click the button in the guide to open System Settings, then turn on Retouch there.
+   - **Open at Login.** When on, Retouch starts when you log in.
+   - **Check trackpad settings.** Points out overlaps with macOS gestures.
+   - **Practice.**
+
+   <img src="docs/images/en/onboarding.png" width="520" alt="First-run guide">
+
+Once installed, the Retouch icon (a hand) appears in the menu bar. From its menu you can turn gestures on and off, pause them for 1 hour, freeze agents, open Touch Visualizer and Settings, and quit Retouch.
+
+**Updating.** If you installed with Homebrew, run `brew upgrade --cask retouch` and open Retouch again. Otherwise, choose menu bar icon > Quit Retouch, install the new DMG the same way to replace the old copy, and open Retouch again. Your settings are kept.
+
+## AI agents
+
+Step in on an AI agent from the trackpad while it works, whether it's a computer-use agent (Claude, ChatGPT, and others) operating your screen or a coding agent like Claude Code running commands.
+
+| Gesture | What it does |
 |---|---|
-| 한 손가락을 올려둔 채, 그 오른쪽을 다른 손가락으로 탭 | 다음 탭 |
-| 한 손가락을 올려둔 채, 그 왼쪽을 탭 | 이전 탭 |
-| 커서를 링크에 두고 세 손가락으로 빠르게 탭 | 링크를 새 탭에서 열기 |
-| 검지를 올린 채 중지와 약지를 아래로 밀기 | 탭 닫기 |
-| 검지를 올린 채 중지와 약지를 위로 밀기 | 닫은 탭 다시 열기 |
-| 중지와 약지를 올린 채 검지로 두 번 탭 | 새로고침 |
-| 검지, 중지, 약지, 새끼 순서로 닿은 뒤 함께 떼기 | 최소화 |
-| 새끼, 약지, 중지, 검지 순서로 닿은 뒤 함께 떼기 | 확대 |
-| 커서를 창 위에 두고 검지를 올린 채 중지를 아래로 밀기 | 창 이동과 크기 조절 |
-| 검지로 누른 채 중지와 약지를 아래로 밀기 | 앱 종료 (기본으로 꺼짐) |
-| 네 손가락으로 동시에 탭 | (비어 있음, 직접 정하기) |
+| Cover the trackpad with your palm (or ⌃⌥⌘.) | **Freeze.** Blocks agent input, turns the screen edges red, and temporarily suspends identified agent processes |
+| Draw ✓ (or Touch ID) | **Resume, Approve.** Lifts the freeze, or accepts the approval request shown in the middle of the screen |
+| Draw X | **Deny.** Rejects the approval request |
+| With the cursor over a target, hold three fingers down for 1.2 seconds | **Point.** Lets the agent pick up what you pointed at within 30 seconds. Sends it straight to Claude Code sessions with the channel turned on |
+| Draw ? | **Ask.** Brings the agent app to the front |
+| Hold four fingers down for 0.5 seconds | **Watch.** Shows the agent's cursor trail and steps on screen |
 
-### 문자 그리기
+You can freeze from anywhere: your palm, the menu, the keyboard shortcut, or the command line. Only a ✓ drawn on the trackpad by a person, or Touch ID, can resume. Clicks or keystrokes synthesized by an agent cannot.
 
-검지와 약지 두 손가락으로 트랙패드에 글자나 획을 그립니다. A부터 Z까지 그릴 수 있고, 기본으로 켜진 것은 다음과 같습니다.
+When frozen, the screen shows what the agent has done since the last resume (tool calls, clicks, keystrokes). For 10 seconds it also marks where the agent last clicked (orange ring) and where it moved the pointer afterward without clicking (dashed green ring), so you can tell at a glance whether it already clicked or was stopped before clicking.
 
-| 그리기 | 기본 동작 |
-|---|---|
-| B | 기본 브라우저 실행 |
-| F | Finder 실행 |
-| N | 새로 만들기 |
-| O | 열기 |
-| S | 저장 |
-| T | 새 탭 |
-| 위로 긋기, 아래로 긋기 | 복사, 붙여넣기 |
-| 왼쪽 아래에서 오른쪽 위로 긋기 | 창 최대화 |
-| 오른쪽 위에서 왼쪽 아래로 긋기 | 창 최대화 해제 |
-| 왼쪽으로 긋기, 오른쪽으로 긋기 | 창을 왼쪽 절반으로, 오른쪽 절반으로 |
+**Connecting Claude Code.** In Settings > Agents, click Connect next to Claude Code to add Retouch's hooks and MCP server to your Claude Code settings.
 
-<details>
-<summary><b>Magic Mouse</b></summary>
+- While frozen, Claude Code's tool calls are blocked.
+- Calls that match the allow list (patterns like `Bash(npm test:*)`) appear in the approval panel. Draw ✓ to allow; drawing X or letting 60 seconds pass denies. If you click "Don't ask again for the same request" in the panel and then draw ✓, the same request won't be asked again for 10 minutes.
+- When Claude Code is waiting for you or finishes its task, Retouch lets you know with a trackpad haptic, a notice next to the cursor, and the menu bar icon.
 
-| 제스처 | 기본 동작 |
-|---|---|
-| 중지를 올린 채 검지로 그 가까이를 탭 | 다음 탭 |
-| 중지를 올린 채 검지로 멀리 탭 | 이전 탭 |
-| 중지를 올린 채 검지를 살짝 구부려 가운데를 클릭 | 링크를 새 탭에서 열기 |
-| 중지를 올린 채 검지를 왼쪽으로 밀기 | 탭 닫기 |
-| 중지를 올린 채 검지를 오른쪽으로 밀기 | 새로고침 |
-| 검지를 올린 채 중지를 왼쪽으로 밀기 | 최소화 |
-| 검지를 올린 채 중지를 오른쪽으로 밀기 | 확대 |
-| 커서를 창 위에 두고 검지와 중지를 양쪽 모서리에 올려 이동 | 창 이동 (한 손가락을 들면 크기 조절) |
-| 검지, 중지, 약지로 위로 밀기 | 데스크톱 보기 |
-| 검지, 중지, 약지로 아래로 밀기 | Mission Control |
-| 중지와 약지를 올린 채 검지를 왼쪽으로 밀고, 떼기 전에 멈추기 | 왼쪽 스페이스로 |
-| 중지와 약지를 올린 채 검지를 오른쪽으로 밀고, 떼기 전에 멈추기 | 오른쪽 스페이스로 |
-
-Safari 전용인 빠른 탭 전환과 커서 위 탭 선택은 실험 기능이라 기본으로 꺼져 있습니다.
-
-</details>
-
-## 에이전트 안전 기능
-
-컴퓨터 사용 에이전트(Claude, ChatGPT 등)가 화면을 조작하는 동안, 사람이 트랙패드로 바로 끼어들 수 있게 합니다.
-
-| 제스처 | 하는 일 |
-|---|---|
-| 손바닥으로 트랙패드 덮기 (또는 ⌃⌥⌘.) | **멈추기.** 에이전트 입력을 막고, 화면 가장자리가 붉어지고, 확인된 에이전트 프로세스를 잠시 세웁니다 |
-| ✓ 그리기 (또는 Touch ID) | **풀기, 승인.** 멈춤을 풀거나, 화면 가운데 뜬 승인 요청을 받아들입니다 |
-| X 그리기 | **거부.** 승인 요청을 거절합니다 |
-| 커서를 대상 위에 두고 세 손가락으로 1.2초 누르기 | **이거.** 가리킨 것을 에이전트가 30초 안에 가져갈 수 있게 합니다. 채널을 켠 Claude Code 세션에는 바로 보냅니다 |
-| ? 그리기 | **물어보기.** 에이전트 앱을 앞으로 가져옵니다 |
-| 네 손가락으로 0.5초 누르기 | **지켜보기.** 에이전트의 커서 궤적과 단계를 화면에 띄웁니다 |
-
-멈춤은 손바닥, 메뉴, 단축키, 명령줄 어디서든 걸 수 있습니다. 풀기는 사람이 트랙패드에 그린 ✓나 Touch ID로만 됩니다. 에이전트가 합성한 클릭이나 키 입력으로는 풀 수 없습니다.
-
-멈추면 화면에 마지막으로 재개한 뒤 에이전트가 한 일(도구 호출, 클릭, 키 입력)을 보여 줍니다. 에이전트가 마지막으로 누른 곳(주황 고리)과, 그 뒤 포인터만 옮겨 두고 아직 누르지 않은 곳(초록 점선 고리)도 10초 동안 표시해, 이미 눌렀는지 누르기 전에 멈췄는지 바로 알 수 있습니다.
-
-**Claude Code와 연결.** 설정 > 에이전트의 Claude Code 줄에서 '연결'을 누르면 Claude Code 설정에 훅과 MCP 서버를 넣습니다.
-
-- 멈춤 중에는 Claude Code의 도구 호출을 막습니다.
-- 허용 목록(`Bash(npm test:*)` 같은 패턴)에 맞는 호출은 승인 패널에 뜹니다. ✓로 허용하고, X나 60초 경과로 거부합니다. 패널의 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 10분 동안 같은 요청은 다시 묻지 않습니다.
-- Claude Code가 사람을 기다리거나 할 일을 마치면 트랙패드 진동, 커서 옆 알림, 메뉴 막대 아이콘으로 알립니다.
-
-**실행 중인 세션에 바로 보내기 (실험).** Claude Code를 아래처럼 시작하면 '이거'로 가리킨 것이 그 세션에 바로 들어갑니다. 설정에서 켜면 물어보기도 그 세션으로 보냅니다. Claude Code 채널은 연구용 미리 보기 기능이라 바뀔 수 있습니다.
+**Sending straight to a running session (experimental).** Start Claude Code as shown below, and what you point at with Point goes straight into that session. Turn it on in Settings to send Ask to that session as well. Claude Code channels are a research preview feature and may change.
 
 ```bash
 claude --dangerously-load-development-channels server:retouch
 ```
 
-**다른 에이전트.** Codex CLI, Grok Build(옛 Cursor), Antigravity CLI도 설정 > 에이전트에서 단추 하나로 연결합니다. 멈춤 중 도구 호출을 막고, 허용 목록에 맞는 셸 명령을 트랙패드로 승인하고, 할 일을 마치면 알립니다. Codex CLI는 연결한 뒤 `/hooks`에서 Retouch 훅을 믿음으로 표시해야 동작합니다. Grok Build는 데스크톱 앱의 에이전트에 연결하며, 터미널 앱(`grok`)은 다루지 않습니다.
+**Other agents.** Codex CLI, Grok Build (formerly Cursor), and Antigravity CLI also connect with one button in Settings > Agents. Retouch blocks their tool calls while frozen, lets you approve shell commands that match the allow list from the trackpad, and lets you know when they finish. For Codex CLI to work, after connecting you need to mark the Retouch hook as trusted in `/hooks`. Grok Build connects to the desktop app's agent; its terminal app (`grok`) is not covered.
+
+> **Limits.** Retouch is a safety catch that lets a person instantly stop an agent that makes a mistake or misreads the screen. It is not a security boundary that can contain a program running under your user account, with a shell, that is deliberately trying to get around it. Run untrusted agents under a separate macOS user, in a VM, or in a sandbox.
+
+Retouch cannot freeze browser-extension agents, agents in a remote VM, or agents that operate apps directly through the Accessibility API, because they don't go through the input path.
+
+## Gestures
+
+Retouch's classic gestures come from jitouch. Every gesture can be turned on or off, or assigned a different action, in Settings. You can also set them differently for each app.
 
 <p align="center">
-  <img src="docs/images/settings-agent.png" width="720" alt="설정의 에이전트 화면">
+  <img src="docs/images/en/settings-trackpad.png" width="720" alt="Trackpad pane in Settings">
 </p>
 
-> **한계.** Retouch는 실수하거나 화면을 잘못 읽은 에이전트를 사람이 즉시 세우는 안전장치입니다. 같은 사용자 계정에서 셸을 쥔 채 작정하고 우회하는 프로그램을 가두는 보안 경계는 아닙니다. 믿을 수 없는 에이전트는 다른 macOS 사용자, VM, 샌드박스에서 돌리세요.
+### Trackpad
 
-브라우저 확장형 에이전트, 원격 VM 에이전트, 접근성 API로 직접 조작하는 에이전트는 입력 경로를 거치지 않으므로 Retouch가 멈출 수 없습니다.
+| Gesture | Default action |
+|---|---|
+| With one finger resting, tap to its right with another finger | Next tab |
+| With one finger resting, tap to its left | Previous tab |
+| With the cursor on a link, tap quickly with three fingers | Open link in new tab |
+| With your index finger resting, swipe your middle and ring fingers down | Close tab |
+| With your index finger resting, swipe your middle and ring fingers up | Reopen closed tab |
+| With your middle and ring fingers resting, double-tap with your index finger | Reload |
+| Touch down index, middle, ring, and little fingers in that order, then lift them together | Minimize |
+| Touch down little, ring, middle, and index fingers in that order, then lift them together | Zoom |
+| With the cursor over a window and your index finger resting, swipe your middle finger down | Move and resize window |
+| While pressing down with your index finger, swipe your middle and ring fingers down | Quit app (off by default) |
+| Tap with four fingers at once | (Unassigned; set your own) |
 
-## 끄기와 지우기
+### Drawing characters
 
-- **기본 제스처만 끄기.** 메뉴 막대 아이콘 > 제스처 켜기를 끕니다. 에이전트 안전 기능은 그대로 동작합니다.
-- **모두 끄기.** 메뉴 막대 아이콘 > Retouch 끄기(⌘Q)를 누릅니다. 에이전트 안전 기능이 켜져 있으면 30초 안에 트랙패드에 ✓를 그려 확인합니다. 다시 켜려면 Retouch 앱을 엽니다.
-- **메뉴 막대 아이콘이 안 보일 때.** 노치에 가렸거나 시스템 설정 > 메뉴 막대에서 꺼져 있을 수 있습니다. 응용 프로그램 폴더에서 Retouch를 열면 설정 창이 뜨고, 일반 > Retouch 끄기로 끌 수 있습니다.
-- **지우기.**
-  1. Retouch를 끕니다.
-  2. 응용 프로그램 폴더에서 휴지통으로 옮깁니다. 로그인 항목도 함께 사라집니다.
-  3. 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 Retouch를 지웁니다.
-  4. 설정과 기록까지 지우려면 `~/Library/Application Support/Retouch`와 `~/Library/Logs/Retouch`를 지웁니다.
+Draw letters or strokes on the trackpad with two fingers, your index and ring fingers. You can draw A through Z. These are on by default:
 
-Retouch는 네트워크에 연결하지 않습니다. 설정과 기록은 모두 이 맥에만 남습니다.
+| Draw | Default action |
+|---|---|
+| B | Open default browser |
+| F | Open Finder |
+| N | New |
+| O | Open |
+| S | Save |
+| T | New tab |
+| Stroke up, stroke down | Copy, paste |
+| Stroke from bottom left to top right | Maximize window |
+| Stroke from top right to bottom left | Unmaximize window |
+| Stroke left, stroke right | Move window to left half, right half |
 
-## 직접 빌드하기
+<details>
+<summary><b>Magic Mouse</b></summary>
 
-Xcode 27의 Swift 6.4로 빌드하고 시험합니다.
+| Gesture | Default action |
+|---|---|
+| With your middle finger resting, tap close to it with your index finger | Next tab |
+| With your middle finger resting, tap farther away with your index finger | Previous tab |
+| With your middle finger resting, bend your index finger slightly and click in the middle | Open link in new tab |
+| With your middle finger resting, swipe your index finger left | Close tab |
+| With your middle finger resting, swipe your index finger right | Reload |
+| With your index finger resting, swipe your middle finger left | Minimize |
+| With your index finger resting, swipe your middle finger right | Zoom |
+| With the cursor over a window, rest your index and middle fingers on both edges and move | Move window (lift one finger to resize) |
+| Swipe up with your index, middle, and ring fingers | Show Desktop |
+| Swipe down with your index, middle, and ring fingers | Mission Control |
+| With your middle and ring fingers resting, swipe your index finger left and pause before lifting | Move left a space |
+| With your middle and ring fingers resting, swipe your index finger right and pause before lifting | Move right a space |
+
+Quick tab switching and selecting the tab under the cursor, both Safari-only, are experimental and off by default.
+
+</details>
+
+## Turning off and uninstalling
+
+- **Turn off classic gestures only.** Turn off Enable Gestures in the menu bar icon's menu. Agent safety keeps working.
+- **Turn everything off.** Choose menu bar icon > Quit Retouch (⌘Q). If agent safety is on, confirm by drawing ✓ on the trackpad within 30 seconds. To turn it back on, open the Retouch app.
+- **If the menu bar icon isn't visible.** It may be hidden behind the notch or turned off in System Settings > Menu Bar. Open Retouch from the Applications folder to bring up the Settings window, then choose General > Quit Retouch.
+- **Uninstall.**
+  1. Quit Retouch.
+  2. Move Retouch from the Applications folder to the Trash. Its login item goes away too.
+  3. Remove Retouch in System Settings > Privacy & Security > Accessibility.
+  4. To also delete settings and logs, delete `~/Library/Application Support/Retouch` and `~/Library/Logs/Retouch`.
+
+  If you installed with Homebrew, `brew uninstall --cask retouch` does steps 1 and 2. Add `--zap` to also do step 4.
+
+Retouch makes no network connections. All settings and logs stay on this Mac.
+
+## Building from source
+
+Retouch is built and tested with Swift 6.4 in Xcode 27.
 
 ```bash
 git clone https://github.com/maesil-9/retouch.git
@@ -161,23 +189,23 @@ swift test
 scripts/build-app.sh
 ```
 
-`scripts/build-app.sh`는 `build/Retouch.app`을 만듭니다.
+`scripts/build-app.sh` creates `build/Retouch.app`.
 
-모듈 구성, 녹화로 하는 시험, 코어를 안전하게 띄워 보는 방법, 배포판을 만드는 절차는 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에 있습니다.
+The module layout, recording-based tests, how to run the core safely, and how to build a release are covered in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## 문제 알리기와 기여
+## Reporting issues and contributing
 
-- 버그와 제안은 [Issues](https://github.com/maesil-9/retouch/issues)에 남겨 주세요. macOS 버전, 기기(내장 트랙패드, Magic Trackpad, Magic Mouse), Retouch 버전(설정 > 일반)을 함께 적어 주면 도움이 됩니다.
-- 보안 문제는 공개 이슈 대신 저장소의 Security 탭에서 비공개로 알려 주세요.
-- 풀 리퀘스트를 보내기 전에 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽어 주세요. 보낸 코드는 이 저장소와 같은 GPL-3.0-or-later로 배포되는 데 동의하는 것으로 봅니다.
+- Report bugs and suggestions in [Issues](https://github.com/maesil-9/retouch/issues). It helps to include your macOS version, device (built-in trackpad, Magic Trackpad, Magic Mouse), and Retouch version (Settings > General).
+- Report security issues privately through the repository's Security tab, not in a public issue.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before sending a pull request. By submitting code, you agree that it is distributed under GPL-3.0-or-later, the same license as this repository.
 
-## 감사의 말
+## Acknowledgments
 
-- [jitouch](https://github.com/JitouchApp/Jitouch): Supasorn Suwajanakorn과 Sukolsak Sakshuwong이 만들었습니다. Retouch의 기본 제스처는 jitouch에서 왔습니다. Retouch는 jitouch 저자들과 관계가 없습니다.
-- 문자 인식은 Vatavu, Anthony, Wobbrock의 [$P 점구름 인식기](https://depts.washington.edu/acelab/proj/dollar/pdollar.html)를 바탕으로 합니다.
+- [jitouch](https://github.com/JitouchApp/Jitouch), created by Supasorn Suwajanakorn and Sukolsak Sakshuwong. Retouch's classic gestures come from jitouch. Retouch is not affiliated with the jitouch authors.
+- Character recognition is based on the [$P Point-Cloud Recognizer](https://depts.washington.edu/acelab/proj/dollar/pdollar.html) by Vatavu, Anthony, and Wobbrock.
 
-## 라이선스
+## License
 
 Copyright © 2026 Green Balloon
 
-[GNU General Public License 3판 이상](LICENSE)(GPL-3.0-or-later)으로 배포합니다. 저작권 고지는 [NOTICE](NOTICE)에 있습니다.
+Distributed under the [GNU General Public License, version 3 or later](LICENSE) (GPL-3.0-or-later). Copyright notices are in [NOTICE](NOTICE).
