@@ -17,6 +17,8 @@
 
 **English** | [한국어](README.ko.md)
 
+https://github.com/user-attachments/assets/f820e51b-7d1a-45fd-9457-011ae003784e
+
 Retouch gives you a physical way to stay in control of the AI agents working on your Mac.
 
 - **Freeze.** Cover the trackpad with your palm. Agent input stops at once, the screen edges turn red, and you see what the agent just did.

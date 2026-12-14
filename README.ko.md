@@ -17,6 +17,8 @@
 
 [English](README.md) | **한국어**
 
+https://github.com/user-attachments/assets/f820e51b-7d1a-45fd-9457-011ae003784e
+
 Retouch는 맥에서 일하는 AI 에이전트를 사람이 트랙패드로 직접 다루게 합니다.
 
 - **멈추기.** 손바닥으로 트랙패드를 덮습니다. 에이전트 입력이 바로 막히고, 화면 가장자리가 붉어지고, 에이전트가 방금 한 일이 보입니다.
