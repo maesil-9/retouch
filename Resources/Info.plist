@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>local.retouch.Retouch</string>
+	<key>CFBundleName</key><string>Retouch</string>
+	<key>CFBundleDisplayName</key><string>Retouch</string>
+	<key>CFBundleExecutable</key><string>RetouchApp</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleShortVersionString</key><string>__VERSION__</string>
+	<key>CFBundleVersion</key><string>__BUILD__</string>
+	<key>CFBundleDevelopmentRegion</key><string>ko</string>
+	<key>CFBundleIconName</key><string>AppIcon</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>LSUIElement</key><true/>
+	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSHumanReadableCopyright</key><string>Copyright © 2026 Green Balloon. GPL-3.0-or-later.</string>
+	<key>NSAppleEventsUsageDescription</key><string>제스처에 붙인 AppleScript 동작을 실행할 때 씁니다.</string>
+	<key>NSFaceIDUsageDescription</key><string>에이전트 멈춤을 Touch ID로 풀 때 씁니다.</string>
+</dict>
+</plist>

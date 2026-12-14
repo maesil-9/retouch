@@ -1,0 +1,73 @@
+import AppKit
+import RetouchConfig
+import SwiftUI
+
+/// 개발용: `RetouchApp --snapshot 폴더`로 띄우면 창을 화면에 올리지 않고 설정, 첫 실행 안내, 터치 시각화를
+/// PNG로 그린 뒤 끝난다. 메뉴 막대 아이콘도 만들지 않고, 설정은 임시 폴더의 것을 쓴다.
+@MainActor
+enum Snapshot {
+    static let directory: String? = {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }()
+
+    static var active: Bool { directory != nil }
+
+    /// AppState를 만들기 전에 불러야 한다
+    static func prepareHome() {
+        guard let dir = directory else { return }
+        let home = URL(fileURLWithPath: dir).appendingPathComponent("home", isDirectory: true)
+        try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        RetouchPaths.overrideHome = home
+    }
+
+    static func run() {
+        guard let dir = directory else { return }
+        let out = URL(fileURLWithPath: dir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let state = AppState.shared
+        var jobs: [(String, NSSize, () -> AnyView)] = []
+        for pane in SettingsPane.allCases {
+            jobs.append(("settings-\(pane.rawValue)", NSSize(width: 820, height: 600), {
+                state.settingsPane = pane
+                return AnyView(SettingsView().environment(state))
+            }))
+        }
+        jobs.append(("onboarding", NSSize(width: 620, height: 500), { AnyView(OnboardingView().environment(state)) }))
+        jobs.append(("visualizer", NSSize(width: 960, height: 600), { AnyView(VisualizerView().environment(state)) }))
+        jobs.append(("menu", NSSize(width: 360, height: 640), {
+            AnyView(VStack(alignment: .leading, spacing: 6) { MenuBarContent().environment(state) }
+                .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+        }))
+        render(jobs, index: 0, to: out)
+    }
+
+    private static func render(_ jobs: [(String, NSSize, () -> AnyView)], index: Int, to out: URL) {
+        guard index < jobs.count else {
+            FileHandle.standardError.write("스냅숏 \(jobs.count)개를 \(out.path)에 저장\n".data(using: .utf8)!)
+            exit(0)
+        }
+        let (name, size, make) = jobs[index]
+        let host = NSHostingView(rootView: make())
+        host.frame = NSRect(origin: .zero, size: size)
+        // 화면 밖의 창. 앞으로 올리지 않는다
+        let w = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: size.width, height: size.height),
+                         styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        w.contentView = host
+        w.appearance = NSAppearance(named: .aqua)
+        host.layoutSubtreeIfNeeded()
+        // SwiftUI가 한 번 그릴 시간을 준다
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            host.layoutSubtreeIfNeeded()
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: out.appendingPathComponent("\(name).png"))
+                }
+            }
+            w.contentView = nil
+            render(jobs, index: index + 1, to: out)
+        }
+    }
+}

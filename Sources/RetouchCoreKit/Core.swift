@@ -1,0 +1,935 @@
+import ActionKit
+import AgentBridge
+import AppKit
+import Carbon
+import CharacterRecognizer
+import EventGate
+import Foundation
+import GestureEngine
+import LocalAuthentication
+import os
+import RetouchConfig
+import RetouchIPC
+import TouchKit
+
+public struct CoreOptions: Sendable {
+    /// 관찰만 한다: 이벤트를 막지 않고, 동작을 보내지 않고, 프로세스를 세우지 않는다
+    public var dryRun = false
+    /// 이벤트 탭을 쓰지 않는다
+    public var noGate = false
+    /// XPC 서비스를 열지 않는다 (launchd 밖에서 시험할 때)
+    public var noXPC = false
+    /// 시험용: 이 시간(초)이 지나면 스스로 끝낸다. 이벤트 탭이 잘못 동작해도 저절로 풀린다
+    public var exitAfter: Double?
+    /// 시험용: 설정과 상태를 이 폴더 아래에 둔다 (실제 설정을 건드리지 않게)
+    public var home: String?
+    public init() {}
+
+    public static func parse(_ args: [String]) -> CoreOptions {
+        var o = CoreOptions()
+        o.dryRun = args.contains("--dry-run")
+        o.noGate = args.contains("--no-gate")
+        o.noXPC = args.contains("--no-xpc")
+        func value(_ flag: String) -> String? {
+            guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+            return args[i + 1]
+        }
+        o.exitAfter = value("--exit-after").flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+        o.home = value("--home")
+        return o
+    }
+}
+
+/// 코어 본체. 메인 스레드에서 쓴다.
+public final class Core: NSObject {
+    public let options: CoreOptions
+    let log = Logger(subsystem: "local.retouch", category: "core")
+    let store = ConfigStore()
+    let hub = TouchHub.shared
+    let gate = EventGate.shared
+    let host = EngineHost()
+    let runner = ActionRunner()
+    let recognizer = CharacterRecognizer()
+    let overlays = Overlays()
+    let approvals = ApprovalQueue()
+    let processes = AgentProcesses()
+    let audit = AuditLog()
+    var xpc: XPCServer?
+
+    /// 실제로 쓰는 설정 (확인 안 된 안전 변경은 빠져 있다)
+    private(set) var config = RetouchConfiguration()
+    private var confirmed: RetouchConfiguration.SafetySnapshot
+    private var pendingSafety: [String] = []
+    private var freezeState = FreezeState()
+    private var pausedUntil: Date?
+    private var recent: RecentGesture?
+    private var hookSeen: Date?
+    private var mcpClients: [pid_t: String] = [:]
+    private var steps: [pid_t: (String, Double?)] = [:]
+    private var pointed: (ctx: PointedContext, pid: pid_t, expires: Date)?
+    private var strokeBegan: Double = 0
+    private var strokeCursor = CGPoint.zero
+    private var mover: WindowMover?
+    private var moverTimer: Timer?
+    private var secureInput = false
+    private var axTrusted = false
+    private var timers: [Timer] = []
+    private var lastLog: [String] = []
+    private var tick = 0
+    /// 메뉴에서 끄기를 눌러 ✓를 기다리는 중
+    private var pendingQuitUntil: Date?
+    private var quitting = false
+    private var sessionEnding = false
+    private var menuLaunches: [Date] = []
+    private var runningAppsObservation: NSKeyValueObservation?
+
+    public init(options: CoreOptions) {
+        if let h = options.home { RetouchPaths.overrideHome = URL(fileURLWithPath: h, isDirectory: true) }
+        self.options = options
+        confirmed = JSONFile.read(RetouchConfiguration.SafetySnapshot.self, from: RetouchPaths.confirmedSafety)
+            ?? RetouchConfiguration().safetySnapshot
+        super.init()
+    }
+
+    // MARK: 시작
+
+    public func start() {
+        RetouchPaths.ensure()
+        if let t = options.exitAfter {
+            // 메인 스레드가 막혀도 끝나도록 따로 센다
+            DispatchQueue.global().asyncAfter(deadline: .now() + t) { [weak self] in
+                self?.gate.stop()
+                FileHandle.standardError.write("Retouch 코어: 시험 시간이 끝나 종료\n".data(using: .utf8)!)
+                exit(0)
+            }
+        }
+        overlays.muted = options.dryRun
+        note("Retouch 코어 시작 \(RetouchVersion.current) pid \(getpid())\(options.dryRun ? " (관찰만)" : "")")
+        if !FileManager.default.fileExists(atPath: RetouchPaths.confirmedSafety.path) {
+            try? JSONFile.write(confirmed, to: RetouchPaths.confirmedSafety)
+        }
+        applyConfig(store.config, error: store.lastError)
+        store.onChange = { [weak self] c, err in DispatchQueue.main.async { self?.applyConfig(c, error: err) } }
+        store.watch()
+
+        // 멈춤 복원: 코어가 죽었다 다시 떠도 멈춤은 유지된다
+        if let s = JSONFile.read(FreezeState.self, from: RetouchPaths.freezeState), s.frozen {
+            freezeState = s
+            restoreFreeze()
+        } else if FreezeFile.frozenFlag(at: RetouchPaths.freezeState) == true {
+            freezeState = FreezeState(frozen: true, since: Date(), reason: "멈춤 상태 파일", stoppedPIDs: [])
+            restoreFreeze()
+        }
+
+        // 터치
+        hub.onLog = { [weak self] s in DispatchQueue.main.async { self?.note(s) } }
+        hub.onFrame = { [weak self] f in self?.host.process(f) }
+        hub.onDevicesChanged = { [weak self] ds in self?.devicesChanged(ds) }
+        host.onHints = { [weak self] h in self?.gate.update(hints: h) }
+        host.onEvents = { [weak self] es in self?.handle(es) }
+        if !hub.start() { note("터치 장치를 열지 못함: \(hub.loadError ?? "")") }
+
+        // 입력 경로
+        gate.dryRun = options.dryRun
+        gate.onLog = { [weak self] s in self?.note(s) }
+        gate.onHumanTookOver = { [weak self] in self?.humanTookOver() }
+        gate.onUnknownSource = { [weak self] pid in
+            guard let self else { return }
+            self.gate.setClass(self.processes.classify(pid), for: pid)
+        }
+        gate.onAgentInput = { [weak self] input in self?.agentInput(input) }
+        gate.onFenceLost = { [weak self] in self?.freeze(reason: "울타리 창이 닫힘") }
+        gate.onFreezeHotkey = { [weak self] in self?.freeze(reason: "멈춤 단축키") }
+        gate.onPermissionLost = { [weak self] in
+            guard let self else { return }
+            self.note("손쉬운 사용 권한이 회수됨")
+            self.startGateIfTrusted()
+        }
+        startGateIfTrusted()
+
+        approvals.onShow = { [weak self] item in
+            guard let self else { return }
+            self.overlays.showApproval(item)
+            self.host.setContext { $0.approvalVisible = true }
+            self.haptic()
+        }
+        approvals.onHide = { [weak self] in
+            self?.overlays.hideApproval()
+            self?.host.setContext { $0.approvalVisible = false }
+        }
+        approvals.onDecided = { [weak self] item, reply, how in
+            self?.audit("approval", ["decision": reply.decision.rawValue, "how": how, "tool": item.request.toolName,
+                                     "agent": item.agent, "matched": item.matched, "cwd": item.request.cwd ?? "",
+                                     "input": String(item.request.toolInputJSON.prefix(2000))])
+        }
+
+        if !options.noXPC {
+            xpc = XPCServer(core: self)
+            xpc?.start()
+        }
+        startMenuAppKeeper()
+
+        timers.append(Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.everySecond() })
+        timers.append(Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.heartbeat() })
+        timers.append(Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.pruneAudit() })
+        heartbeat()
+        pruneAudit()
+    }
+
+    // MARK: 권한
+
+    /// 손쉬운 사용 권한이 없으면 기다렸다가, 허용되면 launchd 아래에서는 스스로 다시 뜬다.
+    /// (M0: 허용 순간 이미 떠 있던 프로세스의 CGPreflightPostEventAccess는 다시 뜰 때까지 false였다)
+    private func startGateIfTrusted() {
+        axTrusted = AXIsProcessTrusted()
+        guard !options.noGate else { return }
+        if axTrusted {
+            if !gate.start() { note("이벤트 탭을 켜지 못함") }
+            return
+        }
+        note("손쉬운 사용 권한을 기다림")
+        let underLaunchd = ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == RetouchIPC.coreLabel
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
+            guard let self, AXIsProcessTrusted() else { return }
+            t.invalidate()
+            self.axTrusted = true
+            if underLaunchd {
+                self.note("손쉬운 사용 권한이 허용됨. 다시 시작함")
+                self.heartbeat()
+                // 0이 아닌 값으로 끝내야 launchd가 다시 띄운다 (KeepAlive는 실패로 끝날 때만)
+                exit(EX_TEMPFAIL)
+            }
+            self.gate.start()
+        }
+    }
+
+    // MARK: 설정
+
+    func applyConfig(_ c: RetouchConfiguration, error: String?) {
+        pendingSafety = c.safetyChanges(from: confirmed)
+        config = c.applyingConfirmed(confirmed)
+        if !pendingSafety.isEmpty { note("확인을 기다리는 안전 설정 변경 \(pendingSafety.count)개") }
+        let cfg = config
+        refreshEngineContext()
+        let p = cfg.effectiveParams
+        gate.holdWindow = p.gateHold
+        gate.pressWindow = p.pressHold
+        gate.setHumanFirst(cfg.agent.safetyEnabled && cfg.agent.humanFirst == .freeze)
+        if let k = KeyCombo(cfg.agent.freezeShortcut), cfg.agent.safetyEnabled {
+            gate.setFreezeHotkey(keyCode: k.keyCode, flags: KeySender.flags(k.modifiers))
+        } else {
+            gate.setFreezeHotkey(keyCode: nil, flags: [])
+        }
+        processes.settings = cfg.agent
+        gate.forgetClasses()
+        if error != nil { note(error!) }
+    }
+
+    /// 엔진 설정. 멈춤 중에는 설정과 상관없이 ✓를 그릴 수 있어야 한다 (안전 기능이나 그리기를 꺼 둔 채
+    /// 메뉴나 명령줄로 멈췄을 때 풀 방법이 없어지지 않게)
+    private func refreshEngineContext() {
+        let cfg = config
+        let frozen = freezeState.frozen
+        let tap = SystemPrefs.tapToClick
+        host.setContext { ctx in
+            ctx.params = cfg.effectiveParams
+            var enabled = cfg.enabledGestures()
+            if frozen { enabled.insert(GestureIDs.check) }
+            ctx.enabled = enabled
+            ctx.drawingEnabled = cfg.drawing.enabled || cfg.agent.safetyEnabled || frozen
+            ctx.palmFreezeEnabled = cfg.agent.safetyEnabled && cfg.agent.freezeOnPalm
+            ctx.tapToClick = tap
+        }
+    }
+
+    private var knownDevices = Set<DeviceID>()
+
+    private func devicesChanged(_ ds: [TouchDevice]) {
+        let now = Set(ds.map(\.id))
+        for gone in knownDevices.subtracting(now) {
+            host.removed(device: gone)
+            note("장치 빠짐: \(gone.raw)")
+        }
+        knownDevices = now
+        note("장치 목록 바뀜 (\(ds.count)개)")
+    }
+
+    /// 사람이 ✓로 확인한 안전 설정을 적용한다
+    private func confirmSafety() {
+        if options.dryRun { note("(관찰만) 안전 설정 확인"); return }
+        let latest = store.config
+        confirmed = latest.safetySnapshot
+        try? JSONFile.write(confirmed, to: RetouchPaths.confirmedSafety)
+        audit("safety_confirmed", ["changes": pendingSafety.joined(separator: "; ")])
+        applyConfig(latest, error: store.lastError)
+        overlays.showHUD("안전 설정 변경을 적용했습니다")
+    }
+
+    // MARK: 제스처 처리
+
+    private var classicActive: Bool {
+        config.enabled && (pausedUntil.map { $0 < Date() } ?? true)
+    }
+
+    func handle(_ events: [GestureEvent]) {
+        for e in events {
+            switch e.gesture {
+            case GestureIDs.drawStroke: stroke(e)
+            case GestureIDs.palm: palm(e)
+            default:
+                guard e.phase == .fired || e.gesture == GestureIDs.mouseTwoFingerMove else { continue }
+                gesture(e.gesture, event: e)
+            }
+        }
+    }
+
+    private func gesture(_ g: GestureID, event: GestureEvent) {
+        let front = NSWorkspace.shared.frontmostApplication
+        let bundle = front?.bundleIdentifier
+        // 에이전트 제스처는 일시 정지와 마스터 스위치의 영향을 받지 않는다
+        if g.raw.hasPrefix("agent.") {
+            guard config.agent.safetyEnabled, config.isEnabled(g, app: nil) else { return }
+            let s = config.action(for: g, app: nil)?.semantic ?? GestureCatalog.info(g)?.defaultSemantic.flatMap { Semantic(rawValue: $0) }
+            if let s { agentAction(s, event: event) }
+            return
+        }
+        // 창 이동 모드 중에는 제스처가 모드를 바꾸거나 끝낸다
+        if mover != nil {
+            if g == GestureIDs.mouseTwoFingerMove {
+                if event.phase == .changed { mover?.toggle(cursor: cursor()) } else if event.phase == .ended { endMover() }
+                return
+            }
+            if g == GestureIDs.indexFixMiddleSlideDown { endMover(); return }
+            if g == GestureIDs.oneFixTapRight || g == GestureIDs.oneFixTapLeft { mover?.toggle(cursor: cursor()); showRecent("창 크기 조절 ↔ 이동", app: nil); return }
+        }
+        guard classicActive, config.isEnabled(g, app: bundle) else { return }
+        if g == GestureIDs.mouseTwoFingerMove {
+            if event.phase == .began { startMover(mode: .move) }
+            return
+        }
+        guard let spec = config.action(for: g, app: bundle), !spec.isNone else { return }
+        perform(spec, gesture: g, app: front?.localizedName, info: event.info)
+    }
+
+    private func perform(_ spec: ActionSpec, gesture g: GestureID, app: String?, info: String?) {
+        let name = GestureCatalog.info(g)?.name ?? g.raw
+        if options.dryRun {
+            showRecent(name, app: app)
+            note("(관찰만) \(name) → \(spec.summary)")
+            return
+        }
+        switch runner.perform(spec, .current(info: info)) {
+        case .done(let what):
+            showRecent(name, app: app)
+            if config.hud { overlays.showHUD(what == name ? name : "\(name) · \(what)") }
+        case .agent(let s):
+            agentAction(s, event: nil)
+        case .startMoveResize:
+            showRecent(name, app: app)
+            startMover(mode: .move)
+        case .nothing:
+            break
+        case .failed(let why):
+            note("\(name): \(why)")
+            if config.hud { overlays.showHUD("\(name): \(why)") }
+        }
+    }
+
+    private func showRecent(_ name: String, app: String?) {
+        recent = RecentGesture(name: name, app: app, at: Date())
+    }
+
+    // MARK: 그리기
+
+    private func stroke(_ e: GestureEvent) {
+        switch e.phase {
+        case .began:
+            strokeBegan = e.time
+            strokeCursor = cursor()
+            if config.drawing.showTrail, let first = e.stroke.first {
+                overlays.beginTrail(at: strokeCursor, first: first)
+                overlays.extendTrail(Array(e.stroke.dropFirst()))
+            }
+        case .changed:
+            overlays.extendTrail(e.stroke)
+        case .cancelled:
+            overlays.endTrail(accepted: false)
+        case .ended:
+            recognizeStroke(e)
+        case .fired:
+            break
+        }
+    }
+
+    private func recognizeStroke(_ e: GestureEvent) {
+        // 승인 패널이 떠 있으면 ✓와 비슷한 획의 원래 동작을 꺼 둔다
+        let excluded: Set<String> = approvals.visible ? ["char.V", "stroke.slashUp", "char.L"] : []
+        let r = recognizer.recognize(e.stroke, minScore: config.drawing.minScore, minMargin: config.drawing.minMargin,
+                                     excluded: excluded)
+        if config.advanced.debugLogging { saveStroke(e, r) }
+        guard let r, r.accepted else {
+            overlays.endTrail(accepted: false)
+            if let r { note(String(format: "그리기 인식 안 됨: %@ %.2f (2위 %@ %.2f)", r.id, r.score, r.runnerUpID ?? "-", r.runnerUpScore)) }
+            return
+        }
+        overlays.endTrail(accepted: true)
+        let g = GestureID(r.id)
+        if r.id.hasPrefix("agent.") {
+            // 원시 접촉으로 그린 획만 여기 온다 (마우스 버튼으로 그린 획은 엔진에 들어오지 않는다)
+            guard e.fromRawTouch else { return }
+            agentStroke(g)
+            return
+        }
+        let front = NSWorkspace.shared.frontmostApplication
+        guard classicActive, config.drawing.enabled, config.isEnabled(g, app: front?.bundleIdentifier),
+              let spec = config.action(for: g, app: front?.bundleIdentifier), !spec.isNone else { return }
+        perform(spec, gesture: g, app: front?.localizedName, info: nil)
+    }
+
+    /// 디버그 기록을 켜면 그린 획과 인식 결과를 남긴다 (템플릿을 맞출 때 쓴다)
+    private func saveStroke(_ e: GestureEvent, _ r: RecognitionResult?) {
+        var line: [String: Any] = ["time": ISO8601DateFormatter().string(from: Date()), "device": e.device.raw,
+                                   "points": e.stroke.map { [Double(($0.x * 10).rounded() / 10), Double(($0.y * 10).rounded() / 10)] }]
+        if let r {
+            line["result"] = ["id": r.id, "score": r.score, "runnerUp": r.runnerUpID ?? "", "runnerUpScore": r.runnerUpScore,
+                              "accepted": r.accepted] as [String: Any]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: line), var text = String(data: data, encoding: .utf8) else { return }
+        text += "\n"
+        let url = RetouchPaths.logs.appendingPathComponent("strokes.jsonl")
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile(); h.write(text.data(using: .utf8)!); try? h.close()
+        } else {
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    private func agentStroke(_ g: GestureID) {
+        switch g {
+        case GestureIDs.check:
+            if approvals.visible {
+                if let why = approvals.approve(strokeBegan: strokeBegan, occluded: overlays.approvalOccluded()) {
+                    overlays.showHUD(why)
+                } else {
+                    overlays.showHUD("승인")
+                }
+            } else if freezeState.frozen {
+                resume(how: "트랙패드 ✓")
+            } else if let until = pendingQuitUntil, until > Date() {
+                quitNow(how: "트랙패드 ✓")
+            } else if !pendingSafety.isEmpty {
+                confirmSafety()
+            } else {
+                overlays.showHUD("✓: 확인할 것이 없음")
+            }
+        case GestureIDs.cross:
+            if approvals.visible { approvals.deny(); overlays.showHUD("거부") }
+        case GestureIDs.question:
+            guard config.agent.safetyEnabled, config.isEnabled(g) else { return }
+            ask()
+        case GestureIDs.rect:
+            guard config.agent.safetyEnabled, config.isEnabled(g) else { return }
+            fence()
+        default:
+            break
+        }
+    }
+
+    // MARK: 에이전트 동작
+
+    private func agentAction(_ s: Semantic, event: GestureEvent?) {
+        switch s {
+        case .agentFreeze: freeze(reason: "제스처")
+        case .agentResume:
+            // 원시 접촉으로만 재개한다
+            if event?.fromRawTouch == true && freezeState.frozen { resume(how: "트랙패드") }
+        case .agentDeny: approvals.deny()
+        case .agentPoint: point()
+        case .agentWatch: toggleWatch()
+        case .agentAsk: ask()
+        case .agentFence: fence()
+        default: break
+        }
+    }
+
+    private func palm(_ e: GestureEvent) {
+        guard config.agent.safetyEnabled, config.agent.freezeOnPalm else { return }
+        if e.phase == .fired { freeze(reason: "손바닥") }
+    }
+
+    func freeze(reason: String) {
+        guard config.agent.safetyEnabled || reason.hasPrefix("메뉴") || reason.hasPrefix("명령줄") else { return }
+        guard !freezeState.frozen else { return }
+        if options.dryRun { note("(관찰만) 멈춤: \(reason)"); return }
+        gate.setFrozen(true)
+        approvals.denyAll(reason: "Retouch: 사람이 멈춤")
+        let targets = config.agent.stopProcesses ? processes.stopTargets(extra: []) : []
+        // 세우기 전에 먼저 적어 둔다. 세운 직후 코어가 죽어도 깨울 목록이 남게
+        freezeState = FreezeState(frozen: true, since: Date(), reason: reason, stoppedPIDs: targets)
+        saveFreeze()
+        let stopped = AgentProcesses.signal(targets, SIGSTOP)
+        if stopped.count != targets.count {
+            freezeState.stoppedPIDs = stopped
+            saveFreeze()
+        }
+        refreshEngineContext()
+        overlays.showFreeze(reason: reason, touchID: config.agent.touchIDResume)
+        haptic()
+        note("멈춤: \(reason), 세운 프로세스 \(stopped.count)개")
+        audit("freeze", ["reason": reason, "stopped": stopped.map(String.init).joined(separator: ","),
+                         "signers": stopped.map { self.processes.signer($0).display }.joined(separator: "; ")])
+    }
+
+    /// 코어가 다시 떴을 때 멈춤을 되살린다
+    private func restoreFreeze() {
+        gate.setFrozen(true)
+        refreshEngineContext()
+        overlays.showFreeze(reason: freezeState.reason ?? "복원", touchID: config.agent.touchIDResume)
+        note("멈춤 복원 (\(freezeState.reason ?? ""))")
+        audit("freeze_restored", ["reason": freezeState.reason ?? ""])
+    }
+
+    /// 재개는 원시 접촉 ✓나 Touch ID로만 부른다
+    private func resume(how: String) {
+        guard freezeState.frozen else { return }
+        let stopped = freezeState.stoppedPIDs
+        // 세울 때는 부모부터, 깨울 때는 자식부터 (부모가 먼저 깨어나 멈춘 자식을 보지 않게)
+        if !stopped.isEmpty { AgentProcesses.signal(stopped.reversed(), SIGCONT) }
+        freezeState = FreezeState()
+        saveFreeze()
+        gate.setFrozen(false)
+        refreshEngineContext()
+        overlays.hideFreeze()
+        overlays.showHUD("계속 (\(how))")
+        haptic()
+        note("재개: \(how)")
+        audit("resume", ["how": how, "continued": stopped.map(String.init).joined(separator: ",")])
+    }
+
+    private func saveFreeze() {
+        do { try JSONFile.write(freezeState, to: RetouchPaths.freezeState) } catch { note("멈춤 상태를 저장하지 못함: \(error)") }
+    }
+
+    func resumeWithTouchID(_ done: @escaping (IPCResponse) -> Void) {
+        guard freezeState.frozen else { done(.ok); return }
+        guard config.agent.touchIDResume else { done(.error("Touch ID 재개가 꺼져 있습니다")); return }
+        let ctx = LAContext()
+        ctx.localizedFallbackTitle = ""
+        var err: NSError?
+        var policy = LAPolicy.deviceOwnerAuthenticationWithBiometrics
+        if !ctx.canEvaluatePolicy(policy, error: &err) {
+            // 생체 인증도 트랙패드도 없으면 ✓를 그릴 수 없어 풀 방법이 없다. 이때만 암호를 받는다.
+            // 멈춤 중에는 EventGate가 합성 키 입력을 막는다 (탭이 돌고 있을 때만 허용)
+            let hasTrackpad = hub.devices.contains { $0.kind.isTrackpad }
+            guard !hasTrackpad, gate.isRunning else {
+                done(.error("Touch ID를 쓸 수 없습니다. 트랙패드에 ✓를 그려 주세요"))
+                return
+            }
+            policy = .deviceOwnerAuthentication
+        }
+        ctx.evaluatePolicy(policy, localizedReason: "에이전트 멈춤을 풉니다") { ok, _ in
+            DispatchQueue.main.async {
+                if ok { self.resume(how: policy == .deviceOwnerAuthentication ? "암호" : "Touch ID"); done(.ok) } else { done(.error("Touch ID 인증이 취소되었거나 실패했습니다")) }
+            }
+        }
+    }
+
+    private func humanTookOver() {
+        guard config.agent.safetyEnabled, config.agent.humanFirst == .freeze, !freezeState.frozen else { return }
+        freeze(reason: "사람 우선")
+    }
+
+    private func agentInput(_ input: AgentInput) {
+        if input.kind == .click, overlays.watching { overlays.watchClick(input.location, blocked: input.blocked) }
+        if processes.known[input.pid] == nil, processes.classify(input.pid) == .agent {
+            _ = processes.register(pid: input.pid, via: "합성 입력")
+        }
+    }
+
+    private func toggleWatch() {
+        guard config.agent.watchOverlay else { return }
+        if overlays.watching {
+            overlays.hideWatch()
+            overlays.showHUD("지켜보기 끔")
+        } else {
+            overlays.showWatch()
+            if let last = steps.values.first { overlays.watchStep(last.0, progress: last.1) }
+            overlays.showHUD("지켜보기")
+        }
+    }
+
+    private func point() {
+        let at = cursor()
+        var ctx = PointCapture.context(at: at)
+        PointCapture.screenshot(around: at) { [weak self] png in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                ctx.screenshotPNG = png?.base64EncodedString()
+                self.processes.prune()
+                let targets = self.mcpClients.filter { AgentProcesses.alive($0.key) }.map { pid, name in
+                    (name: name, send: { [weak self] in
+                        guard let self else { return }
+                        self.pointed = (ctx, pid, Date().addingTimeInterval(30))
+                        self.overlays.showHUD("\(name)이(가) 30초 안에 가져갈 수 있습니다")
+                        self.audit("point_shared", ["to": name, "app": ctx.bundleID ?? "", "url": ctx.url ?? ""])
+                    })
+                }
+                self.overlays.showPoint(ctx, imageData: png, targets: targets, cancel: {})
+            }
+        }
+    }
+
+    /// 물어보기: 에이전트 앱을 앞으로 가져오고 '이거' 묶음을 그 에이전트가 가져갈 수 있게 한다.
+    /// 입력창에 글을 대신 타이핑하지 않는다.
+    private func ask() {
+        let ctx = PointCapture.context(at: cursor())
+        let askBundle = config.agent.askApp
+        if let pid = mcpClients.keys.first(where: { AgentProcesses.alive($0) }) {
+            pointed = (ctx, pid, Date().addingTimeInterval(30))
+        }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: askBundle), !options.dryRun {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in }
+            overlays.showHUD("물어보기: \(url.deletingPathExtension().lastPathComponent)")
+        } else {
+            overlays.showHUD("물어보기: 에이전트 앱을 찾지 못함 (\(askBundle))")
+        }
+        audit("ask", ["app": askBundle, "context_app": ctx.bundleID ?? ""])
+    }
+
+    private func fence() {
+        if gate.fence != nil {
+            gate.setFence(nil)
+            overlays.showHUD("울타리 걷음")
+            audit("fence_off", [:])
+            return
+        }
+        let at = strokeCursor == .zero ? cursor() : strokeCursor
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }
+        for w in list {
+            guard let n = w[kCGWindowNumber as String] as? Int, let pid = w[kCGWindowOwnerPID as String] as? pid_t,
+                  let layer = w[kCGWindowLayer as String] as? Int, layer == 0,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+            let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
+            guard r.contains(at), pid != getpid() else { continue }
+            let owner = w[kCGWindowOwnerName as String] as? String ?? ""
+            gate.setFence(Fence(pid: pid, windowNumber: n, title: owner))
+            overlays.showHUD("울타리: \(owner) 창 안에서만")
+            audit("fence_on", ["app": owner, "window": String(n)])
+            return
+        }
+        overlays.showHUD("울타리: 커서 아래에 창이 없음")
+    }
+
+    // MARK: 창 이동 모드
+
+    private func startMover(mode: WindowMover.Mode) {
+        guard !options.dryRun, let m = WindowMover(at: cursor(), ops: runner.windows, mode: mode) else { return }
+        mover = m
+        overlays.showHUD("창 이동: \(m.title)")
+        moverTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            guard let self, let m = self.mover else { return }
+            m.update(cursor: self.cursor())
+            // 클릭하면 끝낸다
+            if CGEventSource.buttonState(.combinedSessionState, button: .left) { self.endMover() }
+        }
+        // 오래 잊고 있지 않게 30초 뒤 끝낸다
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in if self?.mover === m { self?.endMover() } }
+    }
+
+    private func endMover() {
+        moverTimer?.invalidate(); moverTimer = nil
+        if mover != nil { overlays.showHUD("창 이동 끝") }
+        mover = nil
+    }
+
+    // MARK: 훅과 MCP (XPCServer가 부른다)
+
+    func hook(_ req: HookRequest, peerPID: pid_t, reply: @escaping (HookReply) -> Void) {
+        hookSeen = Date()
+        // 훅 명령을 띄운 진짜 부모 (요청에 적힌 값보다 커널이 아는 값을 쓴다)
+        let parent = agentParent(peerPID: peerPID, claimed: req.parentPID)
+        let known = processes.register(pid: parent, via: "훅")
+        let agent = known?.signer.display ?? "pid \(parent)"
+        if freezeState.frozen {
+            audit("hook_denied_frozen", ["tool": req.toolName, "agent": agent])
+            reply(HookReply(decision: .deny, reason: "Retouch: 사람이 멈춤"))
+            return
+        }
+        guard config.agent.safetyEnabled else { reply(HookReply(decision: .passthrough)); return }
+        guard let matched = AllowList(patterns: config.agent.gestureApproval).match(toolName: req.toolName,
+                                                                                    toolInputJSON: req.toolInputJSON, cwd: req.cwd) else {
+            reply(HookReply(decision: .passthrough))
+            return
+        }
+        switch approvals.submit(req, agent: agent, agentPID: parent, matched: matched, reply: reply) {
+        case .queued:
+            audit("approval_requested", ["tool": req.toolName, "agent": agent, "matched": matched])
+        case .passthrough(let why):
+            note("승인 요청을 원래 확인 창으로 넘김: \(why)")
+            reply(HookReply(decision: .passthrough))
+        }
+    }
+
+    func mcpHello(name: String, parentPID: pid_t, peerPID: pid_t) {
+        let parent = agentParent(peerPID: peerPID, claimed: parentPID)
+        let k = processes.register(pid: parent, via: "MCP")
+        mcpClients[parent] = name.isEmpty ? (k?.signer.display ?? "에이전트") : String(name.prefix(40))
+        audit("mcp_hello", ["client": name, "agent": k?.signer.display ?? ""])
+    }
+
+    /// 명령줄 도구를 띄운 에이전트. 커널이 아는 조상 사슬로 정하고, 요청에 적힌 값은 기록에만 쓴다.
+    /// 훅은 `sh -c`를 거쳐 뜨므로 셸은 건너뛴다. 대화형 셸에 닿으면 사람이 터미널에서 직접 부른 것이므로
+    /// 아무것도 에이전트로 등록하지 않는다 (터미널 앱 전체를 세우지 않게).
+    func agentParent(peerPID: pid_t, claimed: pid_t) -> pid_t {
+        let chain = AgentProcesses.ancestry(peerPID, depth: 8)
+        var i = 1
+        while i < chain.count {
+            let p = chain[i]
+            if AgentProcesses.isInteractiveShell(p) { return 0 }
+            let name = AgentProcesses.path(of: p).map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
+            guard AgentProcesses.shells.contains(name) || name == "env" else { break }
+            i += 1
+        }
+        let found = i < chain.count ? chain[i] : 0
+        if claimed > 1 && claimed != found { note("명령줄 도구가 밝힌 부모(\(claimed))와 커널의 답(\(found))이 다름") }
+        return found
+    }
+
+    func mcpPointed(peerPID: pid_t) -> PointedContext? {
+        let parent = agentParent(peerPID: peerPID, claimed: 0)
+        guard let p = pointed, p.expires > Date(), p.pid == parent else { return nil }
+        pointed = nil
+        audit("point_taken", ["by": mcpClients[parent] ?? String(parent)])
+        return p.ctx
+    }
+
+    func mcpStep(peerPID: pid_t, text: String, progress: Double?) {
+        let parent = agentParent(peerPID: peerPID, claimed: 0)
+        let clean = String(text.prefix(200))
+        steps[parent] = (clean, progress)
+        if overlays.watching { overlays.watchStep(clean, progress: progress) }
+    }
+
+    var controlState: ControlState {
+        if freezeState.frozen { return freezeState.reason == "사람 우선" ? .human : .frozen }
+        return .agent
+    }
+
+    // MARK: 상태
+
+    func status() -> CoreStatus {
+        let now = MonoClock.now()
+        let frames = hub.lastFrames
+        let devices = hub.devices.map { d -> DeviceStatus in
+            let ago = frames[d.id].map { now - $0 }
+            return DeviceStatus(id: d.id.raw, kind: d.kind.rawValue, name: d.name, transport: d.transport, familyID: d.familyID,
+                                surfaceMM: [d.surfaceMM.x, d.surfaceMM.y], alive: true, lastFrameAgo: ago)
+        }
+        return CoreStatus(version: RetouchVersion.current, pid: getpid(), axTrusted: AXIsProcessTrusted(), eventTapActive: gate.isRunning,
+                          enabled: config.enabled, pausedUntil: pausedUntil.flatMap { $0 > Date() ? $0 : nil }, control: controlState,
+                          freeze: freezeState, devices: devices, recent: recent, hookSeen: hookSeen,
+                          mcpClients: mcpClients.filter { AgentProcesses.alive($0.key) }.map(\.value).sorted(),
+                          pendingApproval: approvals.summary, pendingSafetyChanges: pendingSafety, configError: store.lastError,
+                          secureInput: secureInput, recording: host.isRecording ? "녹화 중" : nil)
+    }
+
+    func visualizer() -> VisualizerSnapshot { host.visualizer(devices: hub.devices) }
+
+    func pause(seconds: Double?) {
+        // 하루를 넘지 않게 자른다 (터무니없는 값으로 코어가 죽지 않게)
+        let secs = seconds.flatMap { $0.isFinite && $0 > 0 ? min($0, 86_400) : nil }
+        pausedUntil = secs.map { Date().addingTimeInterval($0) }
+        note(secs == nil ? "일시 정지 해제" : "고전 제스처 일시 정지 \(Int(secs!))초")
+    }
+
+    // MARK: 끄기
+
+    /// 메뉴에서 Retouch 끄기. 에이전트가 메뉴를 눌러 안전 기능을 끄지 못하게, 안전 기능이 켜져 있으면 사람이 ✓로 확인한다
+    func requestQuit(_ respond: (IPCResponse) -> Void) {
+        if freezeState.frozen {
+            respond(.error("에이전트가 멈춰 있습니다. ✓로 재개한 뒤 끄세요"))
+            return
+        }
+        // 그릴 장치가 없으면 확인할 길이 없으니 바로 끈다
+        if config.agent.safetyEnabled && !options.dryRun && !knownDevices.isEmpty {
+            pendingQuitUntil = Date().addingTimeInterval(30)
+            overlays.showHUD("Retouch를 끄려면 30초 안에 트랙패드에 ✓를 그리세요")
+            note("끄기: ✓를 기다림")
+            respond(.quit(confirmNeeded: true))
+            return
+        }
+        respond(.quit(confirmNeeded: false))
+        quitNow(how: "메뉴")
+    }
+
+    private func quitNow(how: String) {
+        guard !quitting else { return }
+        quitting = true
+        pendingQuitUntil = nil
+        note("Retouch 끔: \(how)")
+        audit("quit", ["how": how])
+        if ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == RetouchIPC.coreLabel { CoreLaunch.markQuit() }
+        gate.stop()
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name(RetouchIPC.didQuitNotification), object: nil, userInfo: nil, deliverImmediately: true)
+        // 응답이 앱에 닿을 시간을 준다. 0으로 끝나면 launchd는 다시 띄우지 않는다
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { exit(0) }
+    }
+
+    // MARK: 메뉴 막대 앱
+
+    /// 코어가 도는 동안 메뉴 막대 아이콘이 늘 보이게, 앱 번들 안에서 돌 때 메뉴 막대 앱을 띄워 둔다
+    private var menuAppURL: URL? {
+        guard let exe = Bundle.main.executableURL?.resolvingSymlinksInPath() else { return nil }
+        let app = exe.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return app.pathExtension == "app" ? app : nil
+    }
+
+    private func startMenuAppKeeper() {
+        guard !options.noXPC, !options.dryRun, menuAppURL != nil else { return }
+        let nc = NSWorkspace.shared.notificationCenter
+        // 메뉴 막대 앱은 LSUIElement라 NSWorkspace의 didTerminateApplication 알림이 오지 않는다.
+        // 실행 중인 앱 목록을 KVO로 보고, 어떤 앱이든 빠지면 2초 뒤 메뉴 막대 앱이 떠 있는지 본다.
+        // 빠진 앱은 이미 끝나 실행 파일 경로와 번들 ID가 비어 있을 수 있어 그것으로 거르지 않는다 (1.0.2)
+        runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications, options: []) { [weak self] _, change in
+            guard change.kind == .removal else { return }
+            DispatchQueue.main.async { self?.scheduleMenuAppCheck() }
+        }
+        nc.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.sessionEnding = true
+        }
+        ensureMenuApp()
+    }
+
+    /// 메뉴 막대 앱이 떠 있는지. 코어도 Retouch.app 안의 NSApplication이라 LaunchServices에 같은 번들 ID로 올라 있다.
+    /// 번들 ID만 보면 코어 자신이 잡혀, 로그인할 때나 메뉴 막대 앱이 죽었을 때 다시 띄우지 않았다 (1.0.2)
+    var menuAppRunning: Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: RetouchIPC.menuAppBundleID).contains {
+            $0.processIdentifier != getpid() && !$0.isTerminated
+                && $0.executableURL?.lastPathComponent == RetouchIPC.menuAppExecutable
+        }
+    }
+
+    /// Finder에서 Retouch를 열었는데 LaunchServices가 코어에 다시 열기를 보냈을 때: 메뉴 막대 앱에 설정 창을 열게 한다.
+    /// 메뉴 막대 앱이 없으면 설정 창을 연 채로 띄운다. 사람이 연 것이므로 다시 띄우기 한도를 비운다
+    public func showSettingsInMenuApp() {
+        if menuAppRunning {
+            DistributedNotificationCenter.default().postNotificationName(
+                .init(RetouchIPC.showSettingsNotification), object: nil, userInfo: nil, deliverImmediately: true)
+        } else {
+            menuLaunches.removeAll()
+            ensureMenuApp(arguments: ["--settings"], activates: true)
+        }
+    }
+
+    private var menuCheckScheduled = false
+
+    private func scheduleMenuAppCheck() {
+        guard !menuCheckScheduled else { return }
+        menuCheckScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.menuCheckScheduled = false
+            self?.ensureMenuApp()
+        }
+    }
+
+    private func ensureMenuApp(arguments: [String] = ["--background"], activates: Bool = false) {
+        guard !quitting, !sessionEnding, let url = menuAppURL else { return }
+        guard !menuAppRunning else { return }
+        let now = Date()
+        menuLaunches = menuLaunches.filter { now.timeIntervalSince($0) < 60 }
+        guard menuLaunches.count < 3 else { note("메뉴 막대 앱이 자꾸 끝나 다시 띄우지 않음"); return }
+        menuLaunches.append(now)
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = activates
+        cfg.addsToRecentItems = false
+        cfg.arguments = arguments
+        // 코어가 같은 번들로 이미 떠 있어서, 이것이 없으면 LaunchServices가 새로 띄우지 않고 코어를 가리킨다
+        cfg.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: url, configuration: cfg) { [weak self] _, err in
+            if let err { DispatchQueue.main.async { self?.note("메뉴 막대 앱을 띄우지 못함: \(err.localizedDescription)") } }
+        }
+    }
+
+    func setEnabled(_ on: Bool) {
+        var c = store.config
+        c.enabled = on
+        try? store.save(c)
+        applyConfig(c, error: nil)
+    }
+
+    func reloadConfig() {
+        store.reload()
+        applyConfig(store.config, error: store.lastError)
+    }
+
+    func startRecording(expect: [String], note n: String?) { host.startRecording(expect: expect, note: n) }
+    func stopRecording() -> String? { host.stopRecording(devices: hub.devices) }
+
+    // MARK: 주기 작업
+
+    private func everySecond() {
+        let s = IsSecureEventInputEnabled()
+        if s != secureInput {
+            secureInput = s
+            note(s ? "보안 입력이 켜짐: 그동안 키보드 이벤트를 볼 수 없음" : "보안 입력이 꺼짐")
+        }
+        if !axTrusted && AXIsProcessTrusted() { axTrusted = true }
+        tick += 1
+        // 시스템의 '탭하여 클릭하기'가 바뀌었을 수 있다
+        if tick % 5 == 0 { refreshEngineContext() }
+    }
+
+    private func heartbeat() {
+        struct Beat: Codable {
+            var time: Date; var pid: Int32; var version: String; var tap: Bool; var ax: Bool; var frozen: Bool; var devices: [String: Double]
+            var gate: [String: Int]
+        }
+        let now = MonoClock.now()
+        var devs: [String: Double] = [:]
+        for (k, v) in hub.lastFrames { devs[k.raw] = (now - v).rounded() }
+        let b = Beat(time: Date(), pid: getpid(), version: RetouchVersion.current, tap: gate.isRunning, ax: AXIsProcessTrusted(),
+                     frozen: freezeState.frozen, devices: devs, gate: {
+                         let c = gate.counters
+                         return ["held": c.held, "replayed": c.replayed, "droppedClicks": c.droppedClicks,
+                                 "droppedScroll": c.droppedScroll, "blockedSynthetic": c.blockedSynthetic, "reenabled": c.reenabled]
+                     }())
+        try? JSONFile.write(b, to: RetouchPaths.heartbeat)
+    }
+
+    private func pruneAudit() {
+        _ = try? audit.prune(olderThanDays: max(1, config.agent.logDays))
+    }
+
+    // MARK: 잡일
+
+    func cursor() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
+
+    private func haptic() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+    }
+
+    func audit(_ event: String, _ fields: [String: String]) {
+        _ = audit.append(event: event, fields: fields)
+    }
+
+    func note(_ s: String) {
+        log.info("\(s, privacy: .public)")
+        lastLog.append(s)
+        if lastLog.count > 300 { lastLog.removeFirst(100) }
+        if config.advanced.debugLogging {
+            let line = ISO8601DateFormatter().string(from: Date()) + " " + s + "\n"
+            let url = RetouchPaths.logs.appendingPathComponent("core.log")
+            if let h = try? FileHandle(forWritingTo: url) {
+                h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close()
+            } else {
+                try? line.write(to: url, atomically: true, encoding: .utf8)
+            }
+        }
+        if ProcessInfo.processInfo.environment["RETOUCH_STDERR"] != nil {
+            FileHandle.standardError.write((s + "\n").data(using: .utf8)!)
+        }
+    }
+}

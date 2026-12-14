@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>local.retouch.core</string>
+	<key>BundleProgram</key><string>Contents/MacOS/RetouchCore</string>
+	<key>MachServices</key>
+	<dict>
+		<key>local.retouch.core</key><true/>
+	</dict>
+	<key>RunAtLoad</key><true/>
+	<!-- 실패로 끝날 때만 다시 띄운다. 메뉴에서 끄면 0으로 끝나 그대로 꺼져 있다 -->
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key><false/>
+	</dict>
+	<key>ProcessType</key><string>Interactive</string>
+	<key>LimitLoadToSessionType</key><string>Aqua</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<array><string>local.retouch.Retouch</string></array>
+</dict>
+</plist>

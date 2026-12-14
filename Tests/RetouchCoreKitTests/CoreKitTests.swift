@@ -1,0 +1,154 @@
+import Foundation
+@testable import RetouchCoreKit
+import RetouchIPC
+import Testing
+import TouchKit
+
+/// 승인 줄: 한 번에 하나, 1초 전부터 보이던 요청에만 ✓, 거부 뒤 쉼, 도장 찍기 방지
+@MainActor
+struct ApprovalQueueTests {
+    func request(_ tool: String = "Bash") -> HookRequest {
+        HookRequest(toolName: tool, toolInputJSON: #"{"command":"npm test"}"#, cwd: "/tmp/p", sessionID: "s", parentPID: 1, parentPath: nil)
+    }
+
+    final class Box { var replies: [HookReply] = []; var shown: [String] = []; var hidden = 0 }
+
+    func make() -> (ApprovalQueue, Box) {
+        let q = ApprovalQueue()
+        let box = Box()
+        q.onShow = { box.shown.append($0.request.toolName) }
+        q.onHide = { box.hidden += 1 }
+        return (q, box)
+    }
+
+    @Test func checkTooSoonIsRefusedThenAccepted() throws {
+        let (q, box) = make()
+        let r = q.submit(request(), agent: "a", agentPID: 10, matched: "Bash(npm test:*)") { box.replies.append($0) }
+        guard case .queued = r else { Issue.record("줄에 들어가지 않음"); return }
+        #expect(box.shown == ["Bash"])
+        let shown = try #require(q.current?.shownAt)
+        // 패널이 뜨기 전에 시작한 획, 또는 뜬 지 1초가 안 된 획은 받지 않는다
+        #expect(q.approve(strokeBegan: shown + 0.3, occluded: false) != nil)
+        #expect(q.approve(strokeBegan: shown + 2, occluded: true) != nil)
+        #expect(box.replies.isEmpty)
+        #expect(q.approve(strokeBegan: shown + 1.2, occluded: false) == nil)
+        #expect(box.replies.map(\.decision) == [.allow])
+        #expect(!q.visible)
+    }
+
+    @Test func oneAtATime() throws {
+        let (q, box) = make()
+        _ = q.submit(request("A"), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        _ = q.submit(request("B"), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        #expect(box.shown == ["A"])
+        q.deny()
+        #expect(box.replies.map(\.decision) == [.deny])
+        #expect(box.shown == ["A", "B"])
+    }
+
+    @Test func cooldownAfterDenyPassesThrough() {
+        let (q, box) = make()
+        _ = q.submit(request(), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        q.deny()
+        let r = q.submit(request(), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        guard case .passthrough = r else { Issue.record("거부 직후에는 원래 확인 창으로 넘겨야 함"); return }
+    }
+
+    @Test func rubberStampingIsLimited() throws {
+        let (q, box) = make()
+        for _ in 0..<5 {
+            _ = q.submit(request(), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+            let shown = try #require(q.current?.shownAt)
+            #expect(q.approve(strokeBegan: shown + 1.5, occluded: false) == nil)
+        }
+        let r = q.submit(request(), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        guard case .passthrough = r else { Issue.record("1분에 ✓ 다섯 번 뒤에는 원래 확인 창으로"); return }
+    }
+
+    @Test func freezeDeniesEverything() {
+        let (q, box) = make()
+        _ = q.submit(request("A"), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        _ = q.submit(request("B"), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        q.denyAll(reason: "Retouch: 사람이 멈춤")
+        #expect(box.replies.map(\.decision) == [.deny, .deny])
+        #expect(!q.visible)
+    }
+}
+
+struct VisibleTextTests {
+    @Test func revealsControlAndInvisibleCharacters() {
+        let s = "rm\u{200B} -rf\u{202E}txt.exe\u{0007}"
+        let r = Visible.reveal(s)
+        #expect(r.contains("⟨U+200B⟩"))
+        #expect(r.contains("⟨U+202E⟩"))
+        #expect(r.contains("⟨U+0007⟩"))
+        #expect(Visible.reveal("ok\nnext") == "ok\nnext")
+    }
+
+    @Test func truncatesLongArguments() {
+        let r = Visible.reveal(String(repeating: "a", count: 1000), limit: 100)
+        #expect(r.contains("900자 더"))
+    }
+}
+
+struct ProcessTests {
+    @Test func ancestryAndChildren() {
+        let me = getpid()
+        let chain = AgentProcesses.ancestry(me, depth: 4)
+        #expect(chain.first == me)
+        #expect(chain.contains(getppid()) || getppid() == 1)
+        #expect(AgentProcesses.alive(me))
+        #expect(AgentProcesses.path(of: me) != nil)
+    }
+
+    @Test func coreOptions() {
+        let o = CoreOptions.parse(["x", "--dry-run", "--no-gate"])
+        #expect(o.dryRun && o.noGate && !o.noXPC)
+    }
+}
+
+struct StopTargetTests {
+    @Test func childrenAndStartTime() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["5"]
+        try p.run()
+        defer { p.terminate() }
+        let child = p.processIdentifier
+        #expect(AgentProcesses.children(of: getpid()).contains(child))
+        #expect(AgentProcesses.descendants(of: getpid()).contains(child))
+        #expect(AgentProcesses.startTime(child) != nil)
+        #expect(AgentProcesses.startTime(child) != AgentProcesses.startTime(getpid()))
+        #expect(!AgentProcesses.isInteractiveShell(child))
+    }
+
+    @Test func neverStopsSelfAncestorsOrApple() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["5"]
+        try p.run()
+        defer { p.terminate() }
+        let procs = AgentProcesses()
+        // 자기 자신은 등록되지 않는다
+        #expect(procs.register(pid: getpid(), via: "시험") == nil)
+        #expect(procs.register(pid: p.processIdentifier, via: "시험") != nil)
+        let targets = procs.stopTargets(extra: [getpid()])
+        #expect(!targets.contains(p.processIdentifier))   // /bin/sleep은 Apple 서명
+        #expect(!targets.contains(getpid()))
+        #expect(Set(targets).isDisjoint(with: AgentProcesses.ancestry(getpid(), depth: 12)))
+    }
+
+    @Test func reusedPIDIsForgotten() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["5"]
+        try p.run()
+        let pid = p.processIdentifier
+        let procs = AgentProcesses()
+        _ = procs.register(pid: pid, via: "시험")
+        #expect(procs.known[pid] != nil)
+        p.terminate(); p.waitUntilExit()
+        procs.prune()
+        #expect(procs.known[pid] == nil)
+    }
+}

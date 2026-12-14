@@ -1,0 +1,78 @@
+import Foundation
+import RetouchIPC
+
+/// 앱과 명령줄 도구가 붙는 Mach 서비스. 같은 팀이 서명한 Retouch 실행 파일만 받는다.
+final class XPCServer: NSObject, NSXPCListenerDelegate {
+    private let listener = NSXPCListener(machServiceName: RetouchIPC.machServiceName)
+    private weak var core: Core?
+
+    init(core: Core) {
+        self.core = core
+        super.init()
+        listener.delegate = self
+    }
+
+    func start() { listener.resume() }
+
+    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection c: NSXPCConnection) -> Bool {
+        if let req = CodeIdentity.peerRequirement() {
+            c.setCodeSigningRequirement(req)
+        }
+        c.exportedInterface = NSXPCInterface(with: RetouchCoreProtocol.self)
+        c.exportedObject = Handler(core: core, peerPID: c.processIdentifier)
+        c.resume()
+        return true
+    }
+
+    final class Handler: NSObject, RetouchCoreProtocol {
+        weak var core: Core?
+        let peerPID: pid_t
+
+        init(core: Core?, peerPID: pid_t) { self.core = core; self.peerPID = peerPID }
+
+        func send(_ request: Data, reply: @escaping (Data) -> Void) {
+            let respond: (IPCResponse) -> Void = { r in
+                reply((try? JSONEncoder().encode(r)) ?? Data())
+            }
+            guard let req = try? JSONDecoder().decode(IPCRequest.self, from: request) else {
+                respond(.error("요청을 읽지 못함"))
+                return
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let core = self.core else { respond(.error("코어가 준비되지 않음")); return }
+                core.route(req, peerPID: self.peerPID, respond: respond)
+            }
+        }
+    }
+}
+
+extension Core {
+    /// 요청을 처리한다. 재개(풀기)는 Touch ID만 받는다. 명령줄과 MCP에는 풀기, 승인, 동작 실행 통로가 없다.
+    func route(_ req: IPCRequest, peerPID: pid_t, respond: @escaping (IPCResponse) -> Void) {
+        switch req {
+        case .status: respond(.status(status()))
+        case .visualizer: respond(.visualizer(visualizer()))
+        case .pause(let s): pause(seconds: s); respond(.ok)
+        case .setEnabled(let on): setEnabled(on); respond(.ok)
+        case .freeze(let reason):
+            let who = AgentProcesses.path(of: peerPID).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "?"
+            freeze(reason: who == "retouch" ? "명령줄: \(reason)" : "메뉴: \(reason)")
+            respond(.ok)
+        case .resumeWithTouchID: resumeWithTouchID(respond)
+        case .reloadConfig: reloadConfig(); respond(.ok)
+        case .startRecording(let expect, let n): startRecording(expect: expect, note: n); respond(.recording(path: nil))
+        case .stopRecording: respond(.recording(path: stopRecording()))
+        case .hook(let h): hook(h, peerPID: peerPID) { respond(.hook($0)) }
+        case .mcpHello(let name, let ppid, _): mcpHello(name: name, parentPID: ppid, peerPID: peerPID); respond(.ok)
+        case .mcpGetPointedContext: respond(.pointedContext(mcpPointed(peerPID: peerPID)))
+        case .mcpReportStep(_, let text, let progress): mcpStep(peerPID: peerPID, text: text, progress: progress); respond(.ok)
+        case .mcpGetControlState: respond(.controlState(controlState))
+        case .quit:
+            guard AgentProcesses.path(of: peerPID).map({ URL(fileURLWithPath: $0).lastPathComponent }) == "RetouchApp" else {
+                respond(.error("Retouch 끄기는 메뉴 막대에서만 할 수 있습니다"))
+                return
+            }
+            requestQuit(respond)
+        }
+    }
+}
