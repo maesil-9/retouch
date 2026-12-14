@@ -34,9 +34,7 @@ Retouch는 [jitouch](https://github.com/JitouchApp/Jitouch)를 오늘의 macOS�
 
    <img src="docs/images/onboarding.png" width="520" alt="첫 실행 안내">
 
-설치가 끝나면 메뉴 막대에 Retouch 아이콘이 생깁니다. 여기서 제스처를 켜고 끄거나, 에이전트를 멈추거나, 설정을 엽니다.
-
-<img src="docs/images/menu.png" width="280" alt="메뉴 막대 메뉴">
+설치가 끝나면 메뉴 막대에 Retouch 아이콘(손 모양)이 생깁니다. 이 메뉴에서 제스처를 켜고 끄고, 1시간 동안 일시 정지하고, 에이전트를 멈추고, 터치 시각화와 설정을 열고, Retouch를 끕니다.
 
 **업데이트.** 메뉴 막대 아이콘 > Retouch 끄기로 끈 뒤, 새 DMG로 같은 방법으로 덮어쓰고 다시 엽니다. 설정은 그대로 남습니다.
 
