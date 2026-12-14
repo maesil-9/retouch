@@ -7,7 +7,7 @@
 <p align="center">
   트랙패드와 Magic Mouse에 멀티터치 제스처를 더하는 macOS 앱<br>
   <a href="https://github.com/maesil-9/retouch/releases/latest"><b>최신 버전 내려받기</b></a>
-  · macOS 14 이상 · Apple 실리콘과 Intel · Apple 공증
+  · macOS 14 이상 · Apple 실리콘과 Intel
 </p>
 
 Retouch는 [jitouch](https://github.com/JitouchApp/Jitouch)를 오늘의 macOS에 맞게 처음부터 새로 만든 앱입니다. jitouch의 기본 제스처를 옮기고, Magic Trackpad를 지원합니다. 화면을 조작하는 AI 에이전트를 사람이 트랙패드로 바로 멈추고 승인하는 안전 기능도 더했습니다.
@@ -25,7 +25,7 @@ Retouch는 [jitouch](https://github.com/JitouchApp/Jitouch)를 오늘의 macOS�
 
    <img src="docs/images/install.png" width="520" alt="DMG 설치 창">
 
-3. 응용 프로그램 폴더에서 Retouch를 엽니다. Apple이 공증한 앱이라 경고 없이 열립니다.
+3. 응용 프로그램 폴더에서 Retouch를 엽니다.
 4. 첫 실행 안내를 따릅니다.
    - **손쉬운 사용 허용.** 필요한 권한은 이것 하나입니다. 안내의 단추를 누르면 시스템 설정이 열리고, 거기서 Retouch를 켭니다.
    - **로그인할 때 열기.** 켜 두면 로그인할 때 Retouch도 함께 켜집니다.
@@ -147,15 +147,15 @@ swift test
 scripts/build-app.sh
 ```
 
-`scripts/build-app.sh`는 `build/Retouch.app`을 조립하고 서명합니다. 키체인에 Developer ID나 Apple Development 인증서가 있으면 그것으로, 없으면 임시(ad hoc) 서명을 씁니다. 임시 서명한 앱은 다시 빌드할 때마다 손쉬운 사용 권한을 새로 줘야 할 수 있습니다.
+`scripts/build-app.sh`는 `build/Retouch.app`을 만듭니다.
 
-모듈 구성, 녹화로 하는 시험, 코어를 안전하게 띄워 보는 방법, 배포판을 만드는 절차는 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에 있습니다. 설계와 측정 기록은 [docs/design.html](docs/design.html)에 있습니다.
+모듈 구성, 녹화로 하는 시험, 코어를 안전하게 띄워 보는 방법, 배포판을 만드는 절차는 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에 있습니다.
 
 ## 문제 알리기와 기여
 
 - 버그와 제안은 [Issues](https://github.com/maesil-9/retouch/issues)에 남겨 주세요. macOS 버전, 기기(내장 트랙패드, Magic Trackpad, Magic Mouse), Retouch 버전(설정 > 일반)을 함께 적어 주면 도움이 됩니다.
 - 보안 문제는 공개 이슈 대신 저장소의 Security 탭에서 비공개로 알려 주세요.
-- 풀 리퀘스트를 보내면 그 코드는 이 저장소와 같은 GPL-3.0-or-later로 배포되는 데 동의하는 것으로 봅니다.
+- 풀 리퀘스트를 보내기 전에 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽어 주세요. 보낸 코드는 이 저장소와 같은 GPL-3.0-or-later로 배포되는 데 동의하는 것으로 봅니다.
 
 ## 감사의 말
 
@@ -167,5 +167,3 @@ scripts/build-app.sh
 Copyright © 2026 Green Balloon
 
 [GNU General Public License 3판 이상](LICENSE)(GPL-3.0-or-later)으로 배포합니다. 저작권 고지는 [NOTICE](NOTICE)에 있습니다.
-
-macOS, Magic Trackpad, Magic Mouse, Mission Control, Touch ID는 Apple Inc.의 상표입니다. Retouch는 Apple과 관계가 없습니다.

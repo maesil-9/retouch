@@ -1,6 +1,6 @@
 # 개발 안내
 
-Retouch를 고치거나 배포판을 만들 때 필요한 것을 모았습니다. 설계와 측정 기록은 [design.html](design.html)에 있습니다. 내려받아 브라우저로 열어 보세요.
+Retouch를 고치거나 배포판을 만들 때 필요한 것을 모았습니다.
 
 ## 구성
 
@@ -29,6 +29,8 @@ swift build
 swift test
 scripts/build-app.sh          # build/Retouch.app 조립과 서명. Developer ID, Apple Development, 임시 서명 순서로 고른다
 ```
+
+임시(ad hoc) 서명한 앱은 다시 빌드할 때마다 손쉬운 사용 권한을 새로 줘야 할 수 있습니다.
 
 ## 배포판 만들기
 
@@ -93,6 +95,6 @@ RETOUCH_STDERR=1 .build/debug/RetouchCore --no-xpc --home /tmp/retouch-live --ex
 
 브라우저 확장형 에이전트, 원격 VM 에이전트, 접근성 API로 직접 조작하는 에이전트는 입력 경로를 거치지 않아 EventGate로 멈출 수 없습니다. 가상 HID 드라이버(Karabiner 등)와 마우스 키는 사람 입력(PID 0)으로 보입니다. 보안 입력이 켜져 있으면 그동안 키보드 이벤트를 볼 수 없어 프로세스 정지로 멈춤을 유지합니다.
 
-## 아직 실기기로 확인하지 않은 것
+## 실기기 확인이 부족한 부분
 
-[design.html](design.html)의 '구현 현황' 절을 보세요. 이벤트 탭을 켠 코어는 실기기로 시험했습니다. 실제 Claude Code 훅 연결, 실제 프로세스 정지, Magic Mouse, 절전 복귀는 아직입니다.
+Claude Code 훅으로 실제 도구 호출을 막는 것, 에이전트 프로세스 정지, Magic Mouse, 절전 복귀는 실기기에서 충분히 시험하지 못했습니다. 이 부분을 고칠 때는 실기기에서 함께 확인해 주세요.
