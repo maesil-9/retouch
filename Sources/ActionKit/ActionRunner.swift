@@ -48,7 +48,7 @@ public final class ActionRunner: @unchecked Sendable {
         return [
             "com.microsoft.VSCode": editorTabs,
             "com.microsoft.VSCodeInsiders": editorTabs,
-            "com.todesktop.230313mzl4w4u92": editorTabs, // Cursor
+            "com.todesktop.230313mzl4w4u92": editorTabs, // Grok Build (옛 Cursor)
             "com.exafunction.windsurf": editorTabs,
             "com.apple.Terminal": bracketTabs,
             "com.googlecode.iterm2": bracketTabs,

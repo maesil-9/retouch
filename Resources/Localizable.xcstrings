@@ -1,12 +1,12 @@
 {
   "sourceLanguage" : "ko",
   "strings" : {
-    "  - Codex CLI, Cursor, Antigravity CLI 설정에 넣은 Retouch 훅과 MCP 서버" : {
+    "  - Codex CLI, Grok Build, Antigravity CLI 설정에 넣은 Retouch 훅과 MCP 서버" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "  - Retouch hooks and MCP servers added to Codex CLI, Cursor, and Antigravity CLI settings"
+            "value" : "  - Retouch hooks and MCP servers added to Codex CLI, Grok Build, and Antigravity CLI settings"
           }
         }
       }
@@ -1092,16 +1092,6 @@
         }
       }
     },
-    "Cursor를 다시 시작하세요." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restart Cursor."
-          }
-        }
-      }
-    },
     "Finder" : {
       "shouldTranslate" : false
     },
@@ -1121,6 +1111,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "Grok Build를 다시 시작하세요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart Grok Build."
           }
         }
       }
@@ -6118,6 +6118,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "e.g. left hand, fast"
+          }
+        }
+      }
+    },
+    "옛 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "formerly %@"
           }
         }
       }

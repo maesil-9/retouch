@@ -62,7 +62,7 @@ public enum HookOutput {
     /// 빈 문자열이면 아무것도 출력하지 않는다
     /// - Claude Code: allow와 deny는 hookSpecificOutput. passthrough는 출력 없음 (원래 확인 흐름)
     /// - Codex CLI: deny만 hookSpecificOutput. allow와 passthrough는 출력 없음 (Codex의 승인 정책을 그대로 따른다)
-    /// - Cursor: 늘 JSON을 낸다 (잘못된 출력은 막힘으로 본다). passthrough는 permission 없이 이어 가기
+    /// - Grok Build(옛 Cursor): 늘 JSON을 낸다 (잘못된 출력은 막힘으로 본다). passthrough는 permission 없이 이어 가기
     /// - Antigravity CLI: allow는 auto_approve, deny는 decision deny, passthrough는 출력 없음
     public static func render(_ reply: HookReply, agent: AgentKind = .claude) -> String {
         let reason = reply.reason.flatMap { $0.isEmpty ? nil : $0 }

@@ -97,8 +97,16 @@ public enum AgentKind: String, Codable, Sendable, CaseIterable {
         switch self {
         case .claude: "Claude Code"
         case .codex: "Codex CLI"
-        case .cursor: "Cursor"
+        case .cursor: "Grok Build"
         case .antigravity: "Antigravity CLI"
+        }
+    }
+
+    /// 이름이 바뀐 에이전트의 예전 이름. 설정에서 새 이름 옆에 적어 찾기 쉽게 한다
+    public var formerName: String? {
+        switch self {
+        case .cursor: "Cursor"
+        default: nil
         }
     }
 }

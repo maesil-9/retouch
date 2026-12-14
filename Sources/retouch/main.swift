@@ -351,7 +351,7 @@ func runUninstall(_ args: [String]) -> Int32 {
         eprint(String(localized: "다음을 지웁니다:"))
         eprint(String(localized: "  - ~/.claude/settings.json의 Retouch 훅"))
         eprint(String(localized: "  - ~/.claude.json의 retouch MCP 서버"))
-        eprint(String(localized: "  - Codex CLI, Cursor, Antigravity CLI 설정에 넣은 Retouch 훅과 MCP 서버"))
+        eprint(String(localized: "  - Codex CLI, Grok Build, Antigravity CLI 설정에 넣은 Retouch 훅과 MCP 서버"))
         eprint("  - \(support.path)")
         eprint(String(localized: "정말 지우려면 retouch uninstall --yes"))
         return 64

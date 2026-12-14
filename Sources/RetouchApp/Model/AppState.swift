@@ -32,7 +32,7 @@ final class AppState {
     var claude: ClaudeConnection?
     /// 방금 연결해서 Claude Code를 다시 시작하라고 알려야 하는지
     var claudeNeedsRestart = false
-    /// 다른 에이전트(Codex CLI, Cursor, Antigravity CLI)의 연결 상태
+    /// 다른 에이전트(Codex CLI, Grok Build, Antigravity CLI)의 연결 상태
     var otherAgents: [AgentKind: OtherAgents.Status] = [:]
     /// 방금 연결한 다른 에이전트에서 사람이 할 일
     var otherAgentNotes: [AgentKind: String] = [:]

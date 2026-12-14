@@ -126,7 +126,7 @@ Safari 전용인 빠른 탭 전환과 커서 위 탭 선택은 실험 기능이�
 claude --dangerously-load-development-channels server:retouch
 ```
 
-**다른 에이전트.** Codex CLI, Cursor, Antigravity CLI도 설정 > 에이전트에서 단추 하나로 연결합니다. 멈춤 중 도구 호출을 막고, 허용 목록에 맞는 셸 명령을 트랙패드로 승인하고, 할 일을 마치면 알립니다. Codex CLI는 연결한 뒤 `/hooks`에서 Retouch 훅을 믿음으로 표시해야 동작합니다.
+**다른 에이전트.** Codex CLI, Grok Build(옛 Cursor), Antigravity CLI도 설정 > 에이전트에서 단추 하나로 연결합니다. 멈춤 중 도구 호출을 막고, 허용 목록에 맞는 셸 명령을 트랙패드로 승인하고, 할 일을 마치면 알립니다. Codex CLI는 연결한 뒤 `/hooks`에서 Retouch 훅을 믿음으로 표시해야 동작합니다. Grok Build는 데스크톱 앱의 에이전트에 연결하며, 터미널 앱(`grok`)은 다루지 않습니다.
 
 <p align="center">
   <img src="docs/images/settings-agent.png" width="720" alt="설정의 에이전트 화면">

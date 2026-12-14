@@ -128,7 +128,7 @@ When frozen, the screen shows what the agent has done since the last resume (too
 claude --dangerously-load-development-channels server:retouch
 ```
 
-**Other agents.** Codex CLI, Cursor, and Antigravity CLI also connect with one button in Settings > Agents. Retouch blocks their tool calls while frozen, lets you approve shell commands that match the allow list from the trackpad, and lets you know when they finish. For Codex CLI to work, after connecting you need to mark the Retouch hook as trusted in `/hooks`.
+**Other agents.** Codex CLI, Grok Build (formerly Cursor), and Antigravity CLI also connect with one button in Settings > Agents. Retouch blocks their tool calls while frozen, lets you approve shell commands that match the allow list from the trackpad, and lets you know when they finish. For Codex CLI to work, after connecting you need to mark the Retouch hook as trusted in `/hooks`. Grok Build connects to the desktop app's agent; its terminal app (`grok`) is not covered.
 
 <p align="center">
   <img src="docs/images/en/settings-agent.png" width="720" alt="Agents pane in Settings">

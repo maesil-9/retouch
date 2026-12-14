@@ -303,7 +303,7 @@ private struct AgentConnectionSection: View {
         let s = state.otherAgents[agent]
         let kind = s?.kind ?? .notConnected
         let found = s?.found ?? false
-        return AgentRow(name: agent.displayName, symbol: Self.symbol(agent), tint: Self.tint(agent),
+        return AgentRow(name: agent.displayName, formerName: agent.formerName, symbol: Self.symbol(agent), tint: Self.tint(agent),
                          pill: pill(kind, found: found), detail: otherDetail(s), note: state.otherAgentNotes[agent],
                          // 이 맥에 없는 에이전트는 누를 수 없는 단추 대신 상태만 보인다
                          primary: kind == .notConnected && !found ? nil : primaryTitle(kind, managedStale: false),
@@ -364,6 +364,7 @@ private struct AgentConnectionSection: View {
 /// 에이전트 하나의 연결 줄: 아이콘, 이름과 상태, 한 줄 설명, 단추
 private struct AgentRow: View {
     let name: String
+    var formerName: String? = nil
     let symbol: String
     let tint: Color
     let pill: Pill
@@ -383,6 +384,9 @@ private struct AgentRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(verbatim: name).fontWeight(.medium).lineLimit(1)
+                    if let formerName {
+                        Text("옛 \(formerName)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                     pill
                 }
                 Text(verbatim: detail)

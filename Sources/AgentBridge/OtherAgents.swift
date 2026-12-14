@@ -5,7 +5,8 @@ import RetouchIPC
 /// 사용자 설정 파일에 넣는다. Retouch가 넣은 항목만 고치고 지운다.
 ///
 /// - Codex CLI: ~/.codex/hooks.json (PreToolUse, Stop), ~/.codex/config.toml의 [mcp_servers.retouch]
-/// - Cursor: ~/.cursor/hooks.json (version 1, preToolUse, stop), ~/.cursor/mcp.json
+/// - Grok Build(옛 Cursor) 데스크톱 앱: ~/.cursor/hooks.json (version 1, preToolUse, stop), ~/.cursor/mcp.json.
+///   이름이 바뀐 뒤에도 설정 파일 위치는 그대로다. 터미널 앱(grok)은 ~/.grok의 다른 형식을 써서 다루지 않는다
 /// - Antigravity CLI: ~/.gemini/config/hooks.json의 "retouch" 묶음 (PreToolUse, Stop), ~/.gemini/config/mcp_config.json
 public enum OtherAgents {
     public static let supported: [AgentKind] = [.codex, .cursor, .antigravity]
@@ -40,7 +41,7 @@ public enum OtherAgents {
     public static func afterConnectNote(_ agent: AgentKind) -> String {
         switch agent {
         case .codex: String(localized: "Codex를 다시 시작한 뒤 /hooks에서 Retouch 훅을 신뢰하도록 허용하세요. 허용하기 전에는 훅이 돌지 않습니다.")
-        case .cursor: String(localized: "Cursor를 다시 시작하세요.")
+        case .cursor: String(localized: "Grok Build를 다시 시작하세요.")
         case .antigravity: String(localized: "Antigravity CLI를 다시 시작하세요.")
         case .claude: String(localized: "Claude Code를 다시 시작하세요.")
         }
@@ -87,7 +88,7 @@ public enum OtherAgents {
         ClaudeIntegration.HookSpec(key: "PreToolUse", event: "pre-tool-use", matcher: nil, timeout: ClaudeIntegration.hookTimeout),
         ClaudeIntegration.HookSpec(key: "Stop", event: "stop", matcher: nil, timeout: 10),
     ]
-    /// Cursor는 묶음 없이 이벤트마다 명령 목록을 둔다
+    /// Grok Build(옛 Cursor)는 묶음 없이 이벤트마다 명령 목록을 둔다
     static let cursorEvents = [("preToolUse", "pre-tool-use"), ("stop", "stop")]
     static let antigravityGroup = "retouch"
 
@@ -192,7 +193,7 @@ public enum OtherAgents {
         }
     }
 
-    /// {"mcpServers": {"retouch": …}} 꼴 (Cursor, Antigravity). 이름이 같은 남의 서버는 건드리지 않는다
+    /// {"mcpServers": {"retouch": …}} 꼴 (Grok Build, Antigravity). 이름이 같은 남의 서버는 건드리지 않는다
     static func installJSONMCP(url: URL, entry: JSONValue) throws {
         var file = try SettingsFile.load(url, newFilePermissions: 0o600)
         guard case .object = file.value else {
@@ -216,7 +217,7 @@ public enum OtherAgents {
         try file.save()
     }
 
-    // MARK: Cursor 훅
+    // MARK: Grok Build(옛 Cursor) 훅
 
     static func installCursorHooks(url: URL, cliPath: String) throws {
         var file = try SettingsFile.load(url)
