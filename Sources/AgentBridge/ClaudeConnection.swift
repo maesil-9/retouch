@@ -9,6 +9,8 @@ public struct ClaudeConnection: Equatable, Sendable {
         case partial
         /// 다른 위치의 Retouch를 가리킨다 (앱을 옮겼거나 다른 사본으로 연결했다)
         case stale
+        /// 예전 버전이 연결해서 새 훅(알림)이 빠져 있다
+        case outdated
         case connected
     }
 
@@ -56,6 +58,9 @@ extension ClaudeIntegration {
                            cliPath: String) -> ClaudeConnection {
         let hook = hookState(settingsURL: settingsURL, managedSettingsURL: managedSettingsURL)
         let mcp = mcpCommand(claudeJSONURL: claudeJSONURL)
+        let userHooks = (try? SettingsFile.load(settingsURL))?.value["hooks"]
+        let notifySpecs = claudeHookSpecs.filter { $0.key != "PreToolUse" }
+        let notifyCurrent = groupsCurrent(userHooks, specs: notifySpecs, cliPath: cliPath, agent: .claude)
         let fm = FileManager.default
         let found = fm.fileExists(atPath: home.appendingPathComponent(".claude").path)
             || fm.fileExists(atPath: home.appendingPathComponent(".claude.json").path)
@@ -71,7 +76,11 @@ extension ClaudeIntegration {
         case (nil, nil): kind = .notConnected
         case (nil, _), (_, nil): kind = .partial
         case (let h?, let m?):
-            kind = (h == hookCommand(cliPath: cliPath) && m == cliPath) ? .connected : .stale
+            if h != hookCommand(cliPath: cliPath) || m != cliPath {
+                kind = .stale
+            } else {
+                kind = notifyCurrent ? .connected : .outdated
+            }
         }
         return ClaudeConnection(kind: kind, hook: hook, mcpCommand: mcp, claudeFound: found)
     }

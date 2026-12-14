@@ -152,3 +152,67 @@ struct StopTargetTests {
         #expect(procs.known[pid] == nil)
     }
 }
+
+/// 묶음 승인: 사람이 고르고 ✓한 요청만, 같은 에이전트의 같은 요청에만, 기한 안에만
+@MainActor
+struct ApprovalGrantTests {
+    func request(_ cmd: String, cwd: String = "/tmp/p") -> HookRequest {
+        HookRequest(toolName: "Bash", toolInputJSON: #"{"command":"\#(cmd)"}"#, cwd: cwd, sessionID: "s", parentPID: 1, parentPath: nil)
+    }
+
+    @Test func grantOnlyWhenChosen() throws {
+        let q = ApprovalQueue()
+        let me = getpid()
+        _ = q.submit(request("swift test"), agent: "a", agentPID: me, matched: "m") { _ in }
+        var shown = try #require(q.current?.shownAt)
+        #expect(q.approve(strokeBegan: shown + 1.5, occluded: false) == nil)
+        #expect(q.activeGrant(for: request("swift test"), agentPID: me) == nil)
+
+        _ = q.submit(request("swift test"), agent: "a", agentPID: me, matched: "m") { _ in }
+        q.setGrantChosen(true)
+        shown = try #require(q.current?.shownAt)
+        #expect(q.approve(strokeBegan: shown + 1.5, occluded: false) == nil)
+        let g = try #require(q.activeGrant(for: request("swift test"), agentPID: me))
+        #expect(g.what == "Bash: swift test")
+        #expect(abs(g.until.timeIntervalSinceNow - 600) < 5)
+        // 다른 명령, 다른 폴더, 다른 에이전트에는 맞지 않는다
+        #expect(q.activeGrant(for: request("swift build"), agentPID: me) == nil)
+        #expect(q.activeGrant(for: request("swift test", cwd: "/tmp/q"), agentPID: me) == nil)
+        #expect(q.activeGrant(for: request("swift test"), agentPID: me + 100_000) == nil)
+        // 다음 요청은 다시 고르지 않으면 묶음 승인을 만들지 않는다
+        #expect(!q.grantChosen)
+        q.clearGrants()
+        #expect(q.activeGrant(for: request("swift test"), agentPID: me) == nil)
+    }
+
+    @Test func zeroMinutesIgnoresChoice() throws {
+        let q = ApprovalQueue()
+        q.grantMinutes = 0
+        _ = q.submit(request("swift test"), agent: "a", agentPID: getpid(), matched: "m") { _ in }
+        q.setGrantChosen(true)
+        #expect(!q.grantChosen)
+        let shown = try #require(q.current?.shownAt)
+        #expect(q.approve(strokeBegan: shown + 1.5, occluded: false) == nil)
+        #expect(q.grants.isEmpty)
+    }
+
+    @Test func unknownAgentNeverGetsGrant() throws {
+        let q = ApprovalQueue()
+        _ = q.submit(request("swift test"), agent: "a", agentPID: 0, matched: "m") { _ in }
+        q.setGrantChosen(true)
+        #expect(!q.grantChosen)
+        let shown = try #require(q.current?.shownAt)
+        #expect(q.approve(strokeBegan: shown + 1.5, occluded: false) == nil)
+        #expect(q.grants.isEmpty)
+        #expect(q.activeGrant(for: request("swift test"), agentPID: 0) == nil)
+    }
+
+    @Test func denyDropsChoice() {
+        let q = ApprovalQueue()
+        _ = q.submit(request("x"), agent: "a", agentPID: getpid(), matched: "m") { _ in }
+        q.setGrantChosen(true)
+        q.deny()
+        #expect(!q.grantChosen)
+        #expect(q.grants.isEmpty)
+    }
+}

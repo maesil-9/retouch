@@ -54,28 +54,56 @@ public enum FreezeFile {
     }
 }
 
-/// HookReply를 Claude Code PreToolUse 훅의 표준 출력으로 바꾼다
+/// HookReply를 에이전트별 도구 실행 전 훅의 표준 출력으로 바꾼다
 public enum HookOutput {
     public static let defaultAllowReason = "Retouch: 사람이 트랙패드로 승인함"
     public static let defaultDenyReason = "Retouch: 거부됨"
 
-    /// allow, deny는 한 줄 JSON. passthrough는 빈 문자열 (아무것도 출력하지 않아 원래 확인 흐름으로 넘긴다)
-    public static func render(_ reply: HookReply) -> String {
-        let decision: String
-        let fallbackReason: String
-        switch reply.decision {
-        case .passthrough: return ""
-        case .allow: decision = "allow"; fallbackReason = defaultAllowReason
-        case .deny: decision = "deny"; fallbackReason = defaultDenyReason
+    /// 빈 문자열이면 아무것도 출력하지 않는다
+    /// - Claude Code: allow와 deny는 hookSpecificOutput. passthrough는 출력 없음 (원래 확인 흐름)
+    /// - Codex CLI: deny만 hookSpecificOutput. allow와 passthrough는 출력 없음 (Codex의 승인 정책을 그대로 따른다)
+    /// - Cursor: 늘 JSON을 낸다 (잘못된 출력은 막힘으로 본다). passthrough는 permission 없이 이어 가기
+    /// - Antigravity CLI: allow는 auto_approve, deny는 decision deny, passthrough는 출력 없음
+    public static func render(_ reply: HookReply, agent: AgentKind = .claude) -> String {
+        let reason = reply.reason.flatMap { $0.isEmpty ? nil : $0 }
+            ?? (reply.decision == .allow ? defaultAllowReason : defaultDenyReason)
+        switch agent {
+        case .claude, .codex:
+            let decision: String
+            switch reply.decision {
+            case .passthrough: return ""
+            case .allow:
+                if agent == .codex { return "" }
+                decision = "allow"
+            case .deny: decision = "deny"
+            }
+            return JSONValue.object([
+                JSONMember("hookSpecificOutput", .object([
+                    JSONMember("hookEventName", .string("PreToolUse")),
+                    JSONMember("permissionDecision", .string(decision)),
+                    JSONMember("permissionDecisionReason", .string(reason)),
+                ])),
+            ]).serialized()
+        case .cursor:
+            var m = [JSONMember("continue", .bool(true))]
+            switch reply.decision {
+            case .passthrough: break
+            case .allow: m.append(JSONMember("permission", .string("allow")))
+            case .deny:
+                m.append(JSONMember("permission", .string("deny")))
+                m.append(JSONMember("user_message", .string(reason)))
+                m.append(JSONMember("agent_message", .string(reason)))
+            }
+            return JSONValue.object(m).serialized()
+        case .antigravity:
+            switch reply.decision {
+            case .passthrough: return ""
+            case .allow:
+                return JSONValue.object([JSONMember("decision", .string("auto_approve")), JSONMember("reason", .string(reason))]).serialized()
+            case .deny:
+                return JSONValue.object([JSONMember("decision", .string("deny")), JSONMember("reason", .string(reason))]).serialized()
+            }
         }
-        let reason = reply.reason.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackReason
-        return JSONValue.object([
-            JSONMember("hookSpecificOutput", .object([
-                JSONMember("hookEventName", .string("PreToolUse")),
-                JSONMember("permissionDecision", .string(decision)),
-                JSONMember("permissionDecisionReason", .string(reason)),
-            ])),
-        ]).serialized()
     }
 }
 
@@ -93,27 +121,91 @@ public enum HookInputError: Error, LocalizedError {
     }
 }
 
-/// Claude Code가 표준 입력으로 주는 PreToolUse 입력 읽기
+/// 에이전트가 표준 입력으로 주는 도구 실행 전 훅 입력 읽기
 public enum HookInput {
-    public static func parse(_ data: Data, parentPID: Int32, parentPath: String?) throws -> HookRequest {
+    public static func parse(_ data: Data, agent: AgentKind = .claude, parentPID: Int32, parentPath: String?) throws -> HookRequest {
         guard let v = try? JSONParser.parse(data), case .object = v else { throw HookInputError.notJSONObject }
-        guard let tool = v["tool_name"]?.stringValue, !tool.isEmpty else { throw HookInputError.missingToolName }
+        var tool: String?
+        var input: JSONValue?
+        var cwd = v["cwd"]?.stringValue
+        var session = v["session_id"]?.stringValue
+        switch agent {
+        case .claude, .codex:
+            tool = v["tool_name"]?.stringValue
+            input = v["tool_input"]
+        case .cursor:
+            tool = v["tool_name"]?.stringValue
+            input = v["tool_input"]
+            // tool_input이 JSON 문자열로 올 때가 있다
+            if let s = input?.stringValue, let parsed = try? JSONParser.parse(Data(s.utf8)), case .object = parsed { input = parsed }
+            session = v["conversation_id"]?.stringValue
+            if cwd == nil { cwd = v["workspace_roots"]?.elements?.first?.stringValue }
+            // 셸 도구는 Claude Code의 이름으로 맞춘다 (허용 목록의 Bash(…) 패턴이 그대로 맞게)
+            if tool == "Shell", input?["command"]?.stringValue != nil { tool = "Bash" }
+        case .antigravity:
+            tool = v["toolCall"]?["name"]?.stringValue
+            input = v["toolCall"]?["args"]
+            session = v["conversationId"]?.stringValue
+            if cwd == nil { cwd = v["workspacePaths"]?.elements?.first?.stringValue }
+            if tool == "run_command", let cmd = input?["CommandLine"]?.stringValue {
+                tool = "Bash"
+                input = .object([JSONMember("command", .string(cmd))])
+            }
+        }
+        guard let tool, !tool.isEmpty else { throw HookInputError.missingToolName }
         // 키 순서를 지킨 채 원문 그대로 넘긴다 (승인 패널이 그대로 보여 준다)
-        let input = v["tool_input"].map { $0.serialized() } ?? "{}"
-        return HookRequest(toolName: tool, toolInputJSON: input, cwd: v["cwd"]?.stringValue,
-                           sessionID: v["session_id"]?.stringValue, parentPID: parentPID, parentPath: parentPath)
+        return HookRequest(toolName: tool, toolInputJSON: input.map { $0.serialized() } ?? "{}", cwd: cwd,
+                           sessionID: session, parentPID: parentPID, parentPath: parentPath,
+                           agentKind: agent == .claude ? nil : agent)
+    }
+}
+
+/// 에이전트의 알림 훅과 멈춤 훅 입력 읽기. 알릴 것이 아니면 nil
+public enum NoticeInput {
+    /// Claude Code Notification 훅에서 사람을 기다린다는 뜻인 종류
+    static let waitingTypes: Set<String> = ["permission_prompt", "idle_prompt", "elicitation_dialog", "elicitation_url_dialog",
+                                            "agent_needs_input"]
+
+    /// event: "notification" 또는 "stop"
+    public static func parse(_ data: Data, event: String, agent: AgentKind, parentPID: Int32) -> AgentNotice? {
+        guard let v = try? JSONParser.parse(data), case .object = v else { return nil }
+        func clean(_ s: String?) -> String? {
+            guard let s else { return nil }
+            let t = MCPServer.sanitizeStep(s)
+            return t.isEmpty ? nil : String(t.prefix(160))
+        }
+        switch event {
+        case "notification":
+            // Claude Code만 이 훅을 쓴다. 종류가 없으면(예전 버전) 기다림으로 본다
+            if let type = v["notification_type"]?.stringValue, !waitingTypes.contains(type) { return nil }
+            return AgentNotice(kind: .waiting, agent: agent, message: clean(v["message"]?.stringValue), parentPID: parentPID)
+        case "stop":
+            switch agent {
+            case .claude, .codex:
+                // 다른 멈춤 훅이 일을 이어 가게 한 뒤의 멈춤은 다시 알리지 않는다
+                if v["stop_hook_active"]?.boolValue == true { return nil }
+            case .cursor:
+                // 사람이 멈췄거나 오류로 끝난 것은 알리지 않는다
+                if let s = v["status"]?.stringValue, s != "completed" { return nil }
+            case .antigravity:
+                if v["fullyIdle"]?.boolValue == false { return nil }
+            }
+            return AgentNotice(kind: .done, agent: agent, message: nil, parentPID: parentPID)
+        default:
+            return nil
+        }
     }
 }
 
 /// `retouch hook pre-tool-use`의 판단 과정. 명령줄 도구가 부르고, 테스트는 가짜 코어로 부른다.
 /// 어떤 오류든 HookFallback으로 결정한다
 public enum HookRunner {
-    public static func decide(input: Data, parentPID: Int32, parentPath: String?,
+    public static func decide(input: Data, agent: AgentKind = .claude, parentPID: Int32, parentPath: String?,
                               core: (IPCRequest) throws -> IPCResponse,
                               freezeFileURL: URL, audit: AuditLog?) -> HookReply {
         var toolName = "?"
         do {
-            let req = try HookInput.parse(input, parentPID: parentPID, parentPath: parentPath)
+            let req = try HookInput.parse(input, agent: agent, parentPID: parentPID, parentPath: parentPath)
             toolName = req.toolName
             guard case .hook(let reply) = try core(.hook(req)) else { throw HookInputError.unexpectedReply }
             return reply

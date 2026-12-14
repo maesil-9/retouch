@@ -205,3 +205,25 @@ struct CoreLaunchTests {
         #expect(CoreLaunch.currentSession > 0)
     }
 }
+
+/// 1.0.3이 남긴 설정 파일과 확인을 마친 안전 설정은 새 칸이 없어도 읽혀야 한다
+struct AgentSettingsUpgradeTests {
+    @Test func oldAgentObjectGetsNewDefaults() throws {
+        let old = #"{"safetyEnabled":true,"freezeOnPalm":false,"freezeShortcut":"ctrl+opt+cmd+.","humanFirst":"freeze","stopProcesses":true,"touchIDResume":false,"watchOverlay":true,"logDays":30,"gestureApproval":["Bash(npm test:*)"],"notAgents":[],"knownAgents":[]}"#
+        let a = try JSONDecoder().decode(AgentSettings.self, from: Data(old.utf8))
+        #expect(a.approvalGrantMinutes == 10)
+        #expect(a.freezeOnPalm == false)
+        #expect(a.gestureApproval == ["Bash(npm test:*)"])
+        #expect(try JSONDecoder().decode(AgentSettings.self, from: Data("{}".utf8)) == AgentSettings())
+    }
+
+    @Test func assistDefaultsAndRoundTrip() throws {
+        let c = try RetouchConfiguration.decode(Data(#"{"agentAssist":{"askViaChannel":true}}"#.utf8))
+        #expect(c.agentAssist.askViaChannel)
+        #expect(c.agentAssist.notifyWaiting && c.agentAssist.notifyDone)
+        var d = RetouchConfiguration()
+        d.agent.approvalGrantMinutes = 30
+        d.agentAssist.notifyDone = false
+        #expect(try RetouchConfiguration.decode(d.encoded()) == d)
+    }
+}

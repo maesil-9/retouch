@@ -1,4 +1,5 @@
 import Foundation
+import RetouchIPC
 
 /// Claude Code 훅과 MCP 서버 등록. 앱의 설정 화면과 `retouch` 명령줄 도구가 함께 쓴다.
 public enum HookInstallState: Equatable, Sendable {
@@ -50,52 +51,14 @@ public enum ClaudeIntegration {
         hookState(settingsURL: settingsURL, managedSettingsURL: managedSettingsURL)
     }
 
+    /// 도구 실행 전(PreToolUse), 알림(Notification), 멈춤(Stop) 훅을 넣는다. 이미 있으면 지금 경로로 고친다
     public static func installHook(settingsURL: URL = defaultSettingsURL, cliPath: String = cliPath) throws {
-        var file = try SettingsFile.load(settingsURL)
-        guard case .object = file.value else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: settingsURL.path, detail: "최상위가 객체가 아닙니다")
-        }
-        var root = file.value
-        var hooks = root["hooks"] ?? .object([])
-        guard case .object = hooks else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: settingsURL.path, detail: "hooks가 객체가 아닙니다")
-        }
-        let pre = hooks["PreToolUse"] ?? .array([])
-        guard let groups = pre.elements else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: settingsURL.path, detail: "hooks.PreToolUse가 배열이 아닙니다")
-        }
-
-        let entry = hookEntry(cliPath: cliPath)
-        let found = retouchHooks(in: groups)
-        if found.count == 1, found[0].entry == entry, found[0].matcher == "*" { return }
-
-        var kept = removingRetouchHooks(from: groups).groups
-        kept.append(hookGroup(cliPath: cliPath))
-        hooks.set("PreToolUse", .array(kept))
-        root.set("hooks", hooks)
-        file.value = root
-        try file.save()
+        try installGroupedHooks(fileURL: settingsURL, specs: claudeHookSpecs, cliPath: cliPath, agent: .claude)
     }
 
+    /// 모든 훅 이벤트에서 Retouch 훅만 뺀다
     public static func uninstallHook(settingsURL: URL = defaultSettingsURL) throws {
-        guard FileManager.default.fileExists(atPath: settingsURL.path) else { return }
-        var file = try SettingsFile.load(settingsURL)
-        var root = file.value
-        guard var hooks = root["hooks"], case .object = hooks, let groups = hooks["PreToolUse"]?.elements else { return }
-        let (kept, removed) = removingRetouchHooks(from: groups)
-        guard removed > 0 else { return }
-        if kept.isEmpty {
-            hooks.remove("PreToolUse")
-        } else {
-            hooks.set("PreToolUse", .array(kept))
-        }
-        if hooks.members?.isEmpty == true {
-            root.remove("hooks")
-        } else {
-            root.set("hooks", hooks)
-        }
-        file.value = root
-        try file.save()
+        try uninstallGroupedHooks(fileURL: settingsURL)
     }
 
     /// 관리자 권한으로 넣을 관리형 설정 조각
@@ -186,18 +149,116 @@ public enum ClaudeIntegration {
 
     // MARK: - 훅 항목
 
-    static func hookCommand(cliPath: String) -> String { shellQuoted(cliPath) + " hook pre-tool-use" }
+    /// 훅 이벤트 하나: 설정 파일의 열쇠, `retouch hook` 뒤에 붙는 이름, 맞출 도구, 제한 시간(초)
+    struct HookSpec: Sendable {
+        var key: String
+        var event: String
+        var matcher: String?
+        var timeout: Int?
+    }
 
-    static func hookEntry(cliPath: String) -> JSONValue {
-        .object([
-            JSONMember("type", .string("command")),
-            JSONMember("command", .string(hookCommand(cliPath: cliPath))),
-            JSONMember("timeout", .int(hookTimeout)),
-        ])
+    static let claudeHookSpecs = [
+        HookSpec(key: "PreToolUse", event: "pre-tool-use", matcher: "*", timeout: hookTimeout),
+        HookSpec(key: "Notification", event: "notification", matcher: nil, timeout: 10),
+        HookSpec(key: "Stop", event: "stop", matcher: nil, timeout: 10),
+    ]
+
+    static func hookCommand(cliPath: String, event: String = "pre-tool-use", agent: AgentKind = .claude) -> String {
+        shellQuoted(cliPath) + " hook " + event + (agent == .claude ? "" : " --agent " + agent.rawValue)
+    }
+
+    static func hookEntry(cliPath: String, event: String = "pre-tool-use", agent: AgentKind = .claude,
+                          timeout: Int? = hookTimeout) -> JSONValue {
+        var m = [JSONMember("type", .string("command")),
+                 JSONMember("command", .string(hookCommand(cliPath: cliPath, event: event, agent: agent)))]
+        if let timeout { m.append(JSONMember("timeout", .int(timeout))) }
+        return .object(m)
     }
 
     static func hookGroup(cliPath: String) -> JSONValue {
         .object([JSONMember("matcher", .string("*")), JSONMember("hooks", .array([hookEntry(cliPath: cliPath)]))])
+    }
+
+    static func hookGroup(_ spec: HookSpec, cliPath: String, agent: AgentKind) -> JSONValue {
+        var m: [JSONMember] = []
+        if let matcher = spec.matcher { m.append(JSONMember("matcher", .string(matcher))) }
+        m.append(JSONMember("hooks", .array([hookEntry(cliPath: cliPath, event: spec.event, agent: agent, timeout: spec.timeout)])))
+        return .object(m)
+    }
+
+    /// hooks 객체 안의 이벤트별 묶음에 Retouch 훅을 넣는다. 바뀐 것이 있으면 true
+    static func installGroups(_ hooks: inout JSONValue, specs: [HookSpec], cliPath: String, agent: AgentKind,
+                              path: String, prefix: String = "hooks") throws -> Bool {
+        var changed = false
+        for spec in specs {
+            let arr = hooks[spec.key] ?? .array([])
+            guard let groups = arr.elements else {
+                throw ClaudeIntegrationError.unexpectedStructure(path: path, detail: "\(prefix).\(spec.key)가 배열이 아닙니다")
+            }
+            let entry = hookEntry(cliPath: cliPath, event: spec.event, agent: agent, timeout: spec.timeout)
+            let found = retouchHooks(in: groups)
+            if found.count == 1, found[0].entry == entry, found[0].matcher == spec.matcher { continue }
+            var kept = removingRetouchHooks(from: groups).groups
+            kept.append(hookGroup(spec, cliPath: cliPath, agent: agent))
+            hooks.set(spec.key, .array(kept))
+            changed = true
+        }
+        return changed
+    }
+
+    /// hooks 객체의 모든 이벤트에서 Retouch 훅을 뺀다. 비게 된 이벤트는 지운다. 뺀 개수
+    static func removeGroups(_ hooks: inout JSONValue) -> Int {
+        var removed = 0
+        for key in (hooks.members ?? []).map(\.key) {
+            guard let groups = hooks[key]?.elements else { continue }
+            let r = removingRetouchHooks(from: groups)
+            guard r.removed > 0 else { continue }
+            removed += r.removed
+            if r.groups.isEmpty { hooks.remove(key) } else { hooks.set(key, .array(r.groups)) }
+        }
+        return removed
+    }
+
+    /// {"hooks": {이벤트: [묶음]}} 꼴의 파일 (Claude Code, Codex CLI)
+    static func installGroupedHooks(fileURL: URL, specs: [HookSpec], cliPath: String, agent: AgentKind) throws {
+        var file = try SettingsFile.load(fileURL)
+        guard case .object = file.value else {
+            throw ClaudeIntegrationError.unexpectedStructure(path: fileURL.path, detail: "최상위가 객체가 아닙니다")
+        }
+        var root = file.value
+        var hooks = root["hooks"] ?? .object([])
+        guard case .object = hooks else {
+            throw ClaudeIntegrationError.unexpectedStructure(path: fileURL.path, detail: "hooks가 객체가 아닙니다")
+        }
+        guard try installGroups(&hooks, specs: specs, cliPath: cliPath, agent: agent, path: fileURL.path) else { return }
+        root.set("hooks", hooks)
+        file.value = root
+        try file.save()
+    }
+
+    static func uninstallGroupedHooks(fileURL: URL) throws {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        var file = try SettingsFile.load(fileURL)
+        var root = file.value
+        guard var hooks = root["hooks"], case .object = hooks else { return }
+        guard removeGroups(&hooks) > 0 else { return }
+        if hooks.members?.isEmpty == true { root.remove("hooks") } else { root.set("hooks", hooks) }
+        file.value = root
+        try file.save()
+    }
+
+    /// 이벤트마다 지금 경로의 Retouch 훅이 하나씩 있는지
+    static func groupsCurrent(_ hooks: JSONValue?, specs: [HookSpec], cliPath: String, agent: AgentKind) -> Bool {
+        specs.allSatisfy { spec in
+            guard let groups = hooks?[spec.key]?.elements else { return false }
+            let found = retouchHooks(in: groups)
+            return found.count == 1 && found[0].command == hookCommand(cliPath: cliPath, event: spec.event, agent: agent)
+        }
+    }
+
+    /// 어느 이벤트에든 Retouch 훅이 있는지
+    static func anyRetouchHook(_ hooks: JSONValue?) -> Bool {
+        (hooks?.members ?? []).contains { !retouchHooks(in: $0.value.elements ?? []).isEmpty }
     }
 
     static func mcpEntry(cliPath: String) -> JSONValue {
@@ -217,10 +278,14 @@ public enum ClaudeIntegration {
 
     static func isRetouchExecutable(_ path: String) -> Bool { path.hasSuffix("/retouch") }
 
-    /// "…/retouch hook pre-tool-use" 꼴인지 (경로가 따옴표로 감싸여 있어도)
+    static let hookEvents = ["pre-tool-use", "notification", "stop"]
+
+    /// "…/retouch hook <이벤트> [--agent 종류]" 꼴인지 (경로가 따옴표로 감싸여 있어도)
     static func isRetouchHookCommand(_ command: String) -> Bool {
-        guard let r = command.range(of: "hook pre-tool-use", options: .backwards) else { return false }
-        var exe = command[..<r.lowerBound].trimmingCharacters(in: .whitespaces)
+        var rest = command.trimmingCharacters(in: .whitespaces)
+        if let r = rest.range(of: #"\s+--agent\s+[a-z]+$"#, options: .regularExpression) { rest = String(rest[..<r.lowerBound]) }
+        guard let event = hookEvents.first(where: { rest.hasSuffix(" hook " + $0) }) else { return false }
+        var exe = String(rest.dropLast(" hook ".count + event.count)).trimmingCharacters(in: .whitespaces)
         if exe.count >= 2, let f = exe.first, f == "'" || f == "\"", exe.last == f {
             exe = String(exe.dropFirst().dropLast()).replacingOccurrences(of: "'\\''", with: "'")
         }

@@ -10,6 +10,8 @@ struct AgentPane: View {
     @State private var showSnippet = false
     @State private var showDetails = false
     @State private var confirmDisconnect = false
+    @State private var confirmOther: AgentKind?
+    @State private var showChannel = false
 
     static let threatModel = "Retouch는 실수하거나 화면을 잘못 읽은 에이전트를 사람이 즉시 세우는 안전장치다. 같은 사용자 계정에서 셸을 쥔 채 작정하고 우회하는 프로그램을 가두는 보안 경계는 아니다."
 
@@ -32,6 +34,8 @@ struct AgentPane: View {
             connectionSection
 
             approvalSection
+
+            notifySection
 
             Section {
                 Toggle("에이전트 안전 기능", isOn: $state.config.agent.safetyEnabled)
@@ -98,6 +102,15 @@ struct AgentPane: View {
             Button("연결 해제", role: .destructive) { state.disconnectClaude() }
         } message: {
             Text("연결을 끊으면 멈춤 중에도 Claude Code의 도구 호출을 막지 못하고, 트랙패드 승인과 '이거'도 쓸 수 없습니다.")
+        }
+        .confirmationDialog("\(confirmOther?.displayName ?? "") 연결을 끊을까요?",
+                            isPresented: Binding(get: { confirmOther != nil }, set: { if !$0 { confirmOther = nil } })) {
+            Button("연결 해제", role: .destructive) {
+                if let k = confirmOther { state.disconnectOther(k) }
+                confirmOther = nil
+            }
+        } message: {
+            Text("연결을 끊으면 멈춤 중에도 그 에이전트의 도구 호출을 막지 못합니다. 프로세스 정지는 그대로 동작합니다.")
         }
     }
 
@@ -177,7 +190,7 @@ struct AgentPane: View {
                 case .connected:
                     Button("연결 해제…", role: .destructive) { confirmDisconnect = true }
                         .disabled(state.claude?.hookIsManaged == true)
-                case .stale:
+                case .stale, .outdated:
                     Button("다시 연결") { state.connectClaude() }.buttonStyle(.borderedProminent)
                 case .notConnected, .partial:
                     Button("Claude Code에 연결") { state.connectClaude() }.buttonStyle(.borderedProminent)
@@ -192,7 +205,11 @@ struct AgentPane: View {
             if let e = state.integrationError {
                 Text(e).font(.caption).foregroundStyle(.red)
             }
-            Footnote("연결하면 Retouch가 Claude Code 설정 파일(~/.claude/settings.json, ~/.claude.json)에 훅과 MCP 서버를 넣습니다. 그러면 멈춤 중에 Claude Code의 도구 호출을 막고, 아래 목록에 맞는 호출을 트랙패드 ✓와 ✗로 승인하고, '이거'로 가리킨 것을 Claude Code가 가져갈 수 있습니다.")
+            Footnote("연결하면 Retouch가 Claude Code 설정 파일(~/.claude/settings.json, ~/.claude.json)에 훅과 MCP 서버를 넣습니다. 그러면 멈춤 중에 Claude Code의 도구 호출을 막고, 아래 목록에 맞는 호출을 트랙패드 ✓와 ✗로 승인하고, '이거'로 가리킨 것을 Claude Code가 가져갈 수 있습니다. Claude Code가 사람을 기다리거나 할 일을 마치면 알려 줍니다.")
+
+            DisclosureGroup("실행 중인 세션에 바로 보내기 (채널, 실험)", isExpanded: $showChannel) {
+                channelRows.padding(.top, 4)
+            }
 
             DisclosureGroup("자세히", isExpanded: $showDetails) {
                 detailRows.padding(.top, 4)
@@ -209,7 +226,37 @@ struct AgentPane: View {
         case .connected: "연결됨"
         case .partial: "일부만 연결됨"
         case .stale: "다시 연결 필요"
+        case .outdated: "업데이트 필요"
         case .notConnected: "연결 안 됨"
+        }
+    }
+
+    /// Claude Code 채널: '이거'와 물어보기를 실행 중인 세션에 바로 넣는다
+    @ViewBuilder private var channelRows: some View {
+        @Bindable var state = state
+        VStack(alignment: .leading, spacing: 10) {
+            Footnote("Claude Code를 Retouch 채널과 함께 시작하면, '이거'로 보낸 것과 물어보기가 실행 중인 세션에 바로 들어갑니다. 채널을 켜지 않은 세션은 지금처럼 '이거'를 MCP로 가져갑니다. 채널은 Claude Code의 연구용 미리 보기 기능이라 시작할 때 아래 옵션이 필요하고, claude.ai 로그인이나 Console API 키가 있어야 합니다. Team과 Enterprise 조직은 관리자가 채널을 허용해야 합니다.")
+            CopyableCode(text: "claude --dangerously-load-development-channels server:retouch")
+            Toggle("물어보기를 Claude Code 세션으로 보내기", isOn: $state.config.agentAssist.askViaChannel)
+            Footnote("켜면 물음표를 그렸을 때 가장 최근에 일한 세션에 가리킨 것을 보내고 그 세션이 도는 앱을 앞으로 가져옵니다. 채널을 기다리는 세션이 없으면 지금처럼 물어보기 앱을 엽니다.")
+            LabeledContent("채널을 기다리는 세션") {
+                let l = state.status?.channelListeners ?? []
+                Text(l.isEmpty ? "없음" : l.joined(separator: ", ")).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: 알림
+
+    @ViewBuilder private var notifySection: some View {
+        @Bindable var state = state
+        Section {
+            Toggle("에이전트가 사람을 기다리면 알리기", isOn: $state.config.agentAssist.notifyWaiting)
+            Toggle("에이전트가 할 일을 마치면 알리기", isOn: $state.config.agentAssist.notifyDone)
+        } header: {
+            Text("알림")
+        } footer: {
+            Footnote("트랙패드 진동(손가락이 트랙패드에 닿아 있을 때), 커서 옆 알림, 메뉴 막대 아이콘으로 알립니다. 그 에이전트가 도는 앱(터미널 등)을 보고 있을 때는 알리지 않고, 그 앱으로 가면 메뉴 막대 표시가 사라집니다. 연결한 에이전트의 훅으로 알 수 있을 때만 알립니다.")
         }
     }
 
@@ -223,6 +270,8 @@ struct AgentPane: View {
         case .stale:
             if state.claude?.hookIsManaged == true { return "관리형 설정의 훅이 다른 위치의 Retouch를 가리킵니다. 관리자 권한으로 고쳐야 합니다" }
             return "다른 위치의 Retouch에 연결되어 있습니다. 앱을 옮겼다면 다시 연결하세요"
+        case .outdated:
+            return "알림 훅이 빠져 있습니다. 다시 연결하면 기다림과 마침 알림이 켜집니다"
         case .notConnected:
             return state.claude?.claudeFound == false ? "이 맥에서 Claude Code를 쓴 흔적이 없습니다. 설치한 뒤 연결하세요" : "연결하면 트랙패드로 멈추고 승인할 수 있습니다"
         }
@@ -274,6 +323,17 @@ struct AgentPane: View {
             StringListEditor(items: $state.config.agent.gestureApproval, placeholder: "예: Bash(npm test:*)",
                              emptyText: "비어 있습니다. 모든 승인은 Claude Code의 원래 확인 창으로 갑니다.",
                              monospaced: true, validate: ApprovalPattern.validate)
+            Picker("같은 요청 묶음 승인", selection: $state.config.agent.approvalGrantMinutes) {
+                Text("끔").tag(0)
+                ForEach([5, 10, 30, 60], id: \.self) { Text("\($0)분").tag($0) }
+            }
+            Footnote("승인 패널에서 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 이 시간 동안 같은 에이전트의 같은 요청(같은 명령, 같은 파일)은 ✓ 없이 허용합니다. 멈추면 모두 거둡니다. 바꾸면 트랙패드 ✓로 확인해야 적용됩니다.")
+            if let grants = state.status?.grants, !grants.isEmpty {
+                ForEach(Array(grants.enumerated()), id: \.offset) { _, g in
+                    LabeledContent(g.what) { Text("\(Fmt.time(g.until))까지").foregroundStyle(.secondary) }
+                        .font(.system(.callout, design: .monospaced))
+                }
+            }
         } header: {
             Text("트랙패드로 승인할 도구")
         } footer: {
@@ -281,14 +341,64 @@ struct AgentPane: View {
         }
     }
 
-    // MARK: 다른 MCP 클라이언트
+    // MARK: 다른 에이전트
 
     @ViewBuilder private var otherClientsSection: some View {
         Section {
-            Footnote("MCP를 지원하는 다른 에이전트도 Retouch의 MCP 서버를 쓸 수 있습니다. 그 에이전트의 MCP 설정 파일에 아래 조각을 넣으세요. 멈춤은 연결과 상관없이 모든 에이전트에 걸립니다.")
-            CopyableCode(text: ClaudeIntegration.mcpConfigSnippet())
+            ForEach(OtherAgents.supported, id: \.self) { agent in
+                otherAgentRow(agent)
+            }
+            DisclosureGroup("그 밖의 MCP 클라이언트") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Footnote("MCP를 지원하는 다른 에이전트도 Retouch의 MCP 서버를 쓸 수 있습니다. 그 에이전트의 MCP 설정 파일에 아래 조각을 넣으세요.")
+                    CopyableCode(text: ClaudeIntegration.mcpConfigSnippet())
+                }
+                .padding(.top, 4)
+            }
         } header: {
-            Text("다른 에이전트 (MCP)")
+            Text("다른 에이전트")
+        } footer: {
+            Footnote("연결하면 그 에이전트의 사용자 설정 파일에 도구 실행 전 훅, 할 일을 마쳤을 때 훅, MCP 서버를 넣습니다. 멈춤 중에는 그 에이전트의 도구 호출을 막고, 허용 목록에 맞는 셸 명령은 트랙패드로 승인합니다. 연결하지 않아도 멈춤의 프로세스 정지와 입력 차단은 모든 에이전트에 걸립니다.")
+        }
+    }
+
+    @ViewBuilder private func otherAgentRow(_ agent: AgentKind) -> some View {
+        let s = state.otherAgents[agent]
+        let kind = s?.kind ?? .notConnected
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: agent == .cursor ? "cursorarrow.rays" : "terminal")
+                    .font(.title3)
+                    .frame(width: 28)
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(agent.displayName).fontWeight(.medium)
+                    Text(otherDetail(s)).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                switch kind {
+                case .connected:
+                    Button("연결 해제…") { confirmOther = agent }
+                case .stale, .outdated:
+                    Button("다시 연결") { state.connectOther(agent) }
+                case .notConnected, .partial:
+                    Button("연결") { state.connectOther(agent) }
+                        .disabled(s?.found == false)
+                }
+            }
+            if let note = state.otherAgentNotes[agent] {
+                Text(note).font(.caption).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func otherDetail(_ s: OtherAgents.Status?) -> String {
+        guard let s else { return "확인 중" }
+        switch s.kind {
+        case .connected: return "연결됨 · \(s.hooksFile), \(s.mcpFile)"
+        case .partial: return "일부만 연결됨 · 다시 연결하세요"
+        case .stale, .outdated: return "다른 위치의 Retouch에 연결되어 있습니다"
+        case .notConnected: return s.found ? "연결 안 됨" : "이 맥에서 쓴 흔적이 없습니다"
         }
     }
 

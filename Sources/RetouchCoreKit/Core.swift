@@ -82,6 +82,18 @@ public final class Core: NSObject {
     private var sessionEnding = false
     private var menuLaunches: [Date] = []
     private var runningAppsObservation: NSKeyValueObservation?
+    /// 에이전트가 한 일 (도구 호출, 합성 클릭과 키 입력). 멈춤 화면에 보인다
+    private var activity: [ActivityItem] = []
+    private var inputRun: (agent: String, label: String, count: Int, at: Date)?
+    private var lastResume: Date?
+    /// 사람을 기다리는 에이전트 (훅을 부른 부모 PID)
+    private var waitingAgents: [pid_t: WaitingAgent] = [:]
+    /// 에이전트마다 마지막 도구 호출 시각
+    private var agentLastHook: [pid_t: Date] = [:]
+    /// 채널 알림을 기다리는 MCP 서버 (에이전트 PID → MCP 서버 PID와 답할 곳)
+    private var channelWaiters: [pid_t: [(peer: pid_t, respond: (IPCResponse) -> Void, work: DispatchWorkItem)]] = [:]
+    private var channelQueue: [pid_t: [(event: ChannelEvent, at: Date)]] = [:]
+    private var channelSeen: [pid_t: Date] = [:]
 
     public init(options: CoreOptions) {
         if let h = options.home { RetouchPaths.overrideHome = URL(fileURLWithPath: h, isDirectory: true) }
@@ -149,7 +161,12 @@ public final class Core: NSObject {
 
         approvals.onShow = { [weak self] item in
             guard let self else { return }
-            self.overlays.showApproval(item)
+            // 묶음 승인 상자는 합성 클릭을 버리는 이벤트 탭이 돌 때만 둔다
+            // 어느 에이전트인지 모르면 상자를 두지 않는다
+            let grantable = self.config.agent.approvalGrantMinutes > 0 && self.gate.isRunning && !self.options.dryRun && item.agentPID > 0
+            self.overlays.showApproval(item, grantMinutes: grantable ? self.approvals.grantMinutes : 0,
+                                       grantWhat: ApprovalQueue.grantKey(item.request).what,
+                                       onGrantToggle: grantable ? { [weak self] on in self?.approvals.setGrantChosen(on) } : nil)
             self.host.setContext { $0.approvalVisible = true }
             self.haptic()
         }
@@ -161,6 +178,9 @@ public final class Core: NSObject {
             self?.audit("approval", ["decision": reply.decision.rawValue, "how": how, "tool": item.request.toolName,
                                      "agent": item.agent, "matched": item.matched, "cwd": item.request.cwd ?? "",
                                      "input": String(item.request.toolInputJSON.prefix(2000))])
+            let summary = ToolSummary.summarize(toolName: item.request.toolName, inputJSON: item.request.toolInputJSON)
+            self?.record((item.request.agentKind ?? .claude).displayName,
+                         summary + (reply.decision == .allow ? " · 허용 (\(how))" : " · 거부 (\(how))"))
         }
 
         if !options.noXPC {
@@ -214,6 +234,7 @@ public final class Core: NSObject {
         let p = cfg.effectiveParams
         gate.holdWindow = p.gateHold
         gate.pressWindow = p.pressHold
+        approvals.grantMinutes = max(0, min(cfg.agent.approvalGrantMinutes, 120))
         gate.setHumanFirst(cfg.agent.safetyEnabled && cfg.agent.humanFirst == .freeze)
         if let k = KeyCombo(cfg.agent.freezeShortcut), cfg.agent.safetyEnabled {
             gate.setFreezeHotkey(keyCode: k.keyCode, flags: KeySender.flags(k.modifiers))
@@ -463,6 +484,7 @@ public final class Core: NSObject {
         if options.dryRun { note("(관찰만) 멈춤: \(reason)"); return }
         gate.setFrozen(true)
         approvals.denyAll(reason: "Retouch: 사람이 멈춤")
+        approvals.clearGrants()
         let targets = config.agent.stopProcesses ? processes.stopTargets(extra: []) : []
         // 세우기 전에 먼저 적어 둔다. 세운 직후 코어가 죽어도 깨울 목록이 남게
         freezeState = FreezeState(frozen: true, since: Date(), reason: reason, stoppedPIDs: targets)
@@ -473,7 +495,10 @@ public final class Core: NSObject {
             saveFreeze()
         }
         refreshEngineContext()
-        overlays.showFreeze(reason: reason, touchID: config.agent.touchIDResume)
+        let since = lastResume ?? Date().addingTimeInterval(-30 * 60)
+        let title = lastResume.map { "마지막 재개(\(Overlays.clock.string(from: $0))) 뒤 에이전트가 한 일" } ?? "최근 30분 동안 에이전트가 한 일"
+        overlays.showFreeze(reason: reason, touchID: config.agent.touchIDResume,
+                            activity: activity.filter { $0.at >= since }, activityTitle: title)
         haptic()
         note("멈춤: \(reason), 세운 프로세스 \(stopped.count)개")
         audit("freeze", ["reason": reason, "stopped": stopped.map(String.init).joined(separator: ","),
@@ -497,6 +522,7 @@ public final class Core: NSObject {
         if !stopped.isEmpty { AgentProcesses.signal(stopped.reversed(), SIGCONT) }
         freezeState = FreezeState()
         saveFreeze()
+        lastResume = Date()
         gate.setFrozen(false)
         refreshEngineContext()
         overlays.hideFreeze()
@@ -544,6 +570,138 @@ public final class Core: NSObject {
         if processes.known[input.pid] == nil, processes.classify(input.pid) == .agent {
             _ = processes.register(pid: input.pid, via: "합성 입력")
         }
+        guard input.kind == .click || input.kind == .key else { return }
+        guard input.blocked || processes.classify(input.pid) == .agent else { return }
+        let name = NSRunningApplication(processIdentifier: input.pid)?.localizedName
+            ?? AgentProcesses.path(of: input.pid).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "pid \(input.pid)"
+        let label = (input.kind == .click ? "클릭" : "키 입력") + (input.blocked ? " (막음)" : "")
+        let front = NSWorkspace.shared.frontmostApplication?.localizedName.map { " · \($0)" } ?? ""
+        let now = Date()
+        // 잇달아 온 같은 종류의 입력은 한 줄로 센다
+        if let run = inputRun, run.agent == name, run.label == label, now.timeIntervalSince(run.at) < 3,
+           let last = activity.last, last.agent == name {
+            inputRun = (name, label, run.count + 1, now)
+            activity[activity.count - 1] = ActivityItem(at: last.at, agent: name, text: "\(label) \(run.count + 1)번\(front)")
+            return
+        }
+        inputRun = (name, label, 1, now)
+        record(name, label + front)
+    }
+
+    private func record(_ agent: String, _ text: String) {
+        activity.append(ActivityItem(at: Date(), agent: agent, text: text))
+        if activity.count > 120 { activity.removeFirst(activity.count - 120) }
+    }
+
+    // MARK: 기다림 알리기
+
+    func agentNotice(_ n: AgentNotice, peerPID: pid_t) {
+        let parent = agentParent(peerPID: peerPID, claimed: n.parentPID)
+        guard parent > 0 else { return }
+        _ = processes.register(pid: parent, via: "훅")
+        let name = n.agent.displayName
+        record(name, n.kind == .waiting ? "사람을 기다림" + (n.message.map { ": \($0)" } ?? "") : "할 일을 마침")
+        switch n.kind {
+        case .waiting: guard config.agentAssist.notifyWaiting else { return }
+        case .done: guard config.agentAssist.notifyDone else { return }
+        }
+        // 사람이 그 에이전트가 도는 앱을 보고 있으면 알리지 않는다
+        if hostIsFront(parent) { return }
+        waitingAgents[parent] = WaitingAgent(id: parent, name: name, kind: n.kind, message: n.message, since: Date())
+        guard !options.dryRun else { return }
+        haptic()
+        overlays.showHUD(n.kind == .waiting ? "\(name) · 사람을 기다립니다" : "\(name) · 할 일을 마쳤습니다", duration: 2.5)
+    }
+
+    /// 맨 앞 앱이 이 에이전트의 조상(터미널, Claude 앱 등)인지
+    private func hostIsFront(_ pid: pid_t) -> Bool {
+        guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+        return AgentProcesses.ancestry(pid, depth: 16).contains(front)
+    }
+
+    /// 사람이 그 에이전트의 앱으로 가거나, 에이전트가 끝나거나, 30분이 지나면 기다림 표시를 지운다
+    private func pruneWaiting() {
+        guard !waitingAgents.isEmpty else { return }
+        let now = Date()
+        for (pid, w) in waitingAgents where !AgentProcesses.alive(pid) || now.timeIntervalSince(w.since) > 1800 || hostIsFront(pid) {
+            waitingAgents[pid] = nil
+        }
+    }
+
+    // MARK: 채널 (실행 중인 Claude Code 세션에 바로 보내기)
+
+    func mcpWaitEvent(peerPID: pid_t, respond: @escaping (IPCResponse) -> Void) {
+        let parent = agentParent(peerPID: peerPID, claimed: 0)
+        guard parent > 0 else { respond(.channelEvent(nil)); return }
+        channelSeen[parent] = Date()
+        if var q = channelQueue[parent] {
+            q.removeAll { Date().timeIntervalSince($0.at) > 60 }
+            if !q.isEmpty {
+                let e = q.removeFirst()
+                channelQueue[parent] = q.isEmpty ? nil : q
+                respond(.channelEvent(e.event))
+                return
+            }
+            channelQueue[parent] = nil
+        }
+        // 같은 MCP 서버가 다시 기다리면 앞의 기다림은 빈 답으로 끝낸다
+        if var list = channelWaiters[parent], let i = list.firstIndex(where: { $0.peer == peerPID }) {
+            let old = list.remove(at: i)
+            channelWaiters[parent] = list.isEmpty ? nil : list
+            old.work.cancel()
+            old.respond(.channelEvent(nil))
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, var list = self.channelWaiters[parent], let i = list.firstIndex(where: { $0.peer == peerPID }) else { return }
+            let w = list.remove(at: i)
+            self.channelWaiters[parent] = list.isEmpty ? nil : list
+            w.respond(.channelEvent(nil))
+        }
+        channelWaiters[parent, default: []].append((peerPID, respond, work))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25, execute: work)
+    }
+
+    /// 그 에이전트의 MCP 서버가 채널 알림을 기다리고 있는지
+    private func channelListening(_ pid: pid_t) -> Bool {
+        guard AgentProcesses.alive(pid) else { return false }
+        if channelWaiters[pid]?.isEmpty == false { return true }
+        return channelSeen[pid].map { Date().timeIntervalSince($0) < 40 } ?? false
+    }
+
+    /// 보냈으면(기다리는 서버가 있었거나 곧 가져갈 것이면) true
+    @discardableResult
+    private func pushChannel(_ e: ChannelEvent, to pid: pid_t) -> Bool {
+        if var list = channelWaiters[pid], !list.isEmpty {
+            let w = list.removeFirst()
+            channelWaiters[pid] = list.isEmpty ? nil : list
+            w.work.cancel()
+            w.respond(.channelEvent(e))
+            return true
+        }
+        guard channelListening(pid) else { return false }
+        var q = channelQueue[pid] ?? []
+        q.append((e, Date()))
+        channelQueue[pid] = Array(q.suffix(3))
+        return true
+    }
+
+    /// 물어보기를 받을 세션: 채널을 기다리는 에이전트 가운데 가장 최근에 도구를 쓴 것
+    private func channelTarget() -> pid_t? {
+        let candidates = Set(channelWaiters.keys).union(channelSeen.keys).filter(channelListening)
+        return candidates.max { a, b in
+            (agentLastHook[a] ?? channelSeen[a] ?? .distantPast) < (agentLastHook[b] ?? channelSeen[b] ?? .distantPast)
+        }
+    }
+
+    /// 에이전트가 도는 앱(터미널, Claude 앱 등)을 앞으로 가져온다. 사람이 제스처로 부른 때만
+    private func activateHost(of pid: pid_t) {
+        guard !options.dryRun else { return }
+        for p in AgentProcesses.ancestry(pid, depth: 16) {
+            if let app = NSRunningApplication(processIdentifier: p), app.activationPolicy == .regular {
+                app.activate()
+                return
+            }
+        }
     }
 
     private func toggleWatch() {
@@ -570,8 +728,11 @@ public final class Core: NSObject {
                     (name: name, send: { [weak self] in
                         guard let self else { return }
                         self.pointed = (ctx, pid, Date().addingTimeInterval(30))
-                        self.overlays.showHUD("\(name)이(가) 30초 안에 가져갈 수 있습니다")
-                        self.audit("point_shared", ["to": name, "app": ctx.bundleID ?? "", "url": ctx.url ?? ""])
+                        // 채널을 켠 Claude Code 세션이면 바로 받는다. 아니면 30초 안에 get_pointed_context로 가져간다
+                        let live = self.pushChannel(ChannelMessages.point(ctx), to: pid)
+                        self.overlays.showHUD(live ? "\(name)에게 보냄" : "\(name)이(가) 30초 안에 가져갈 수 있습니다")
+                        self.audit("point_shared", ["to": name, "app": ctx.bundleID ?? "", "url": ctx.url ?? "",
+                                                    "channel": live ? "yes" : "no"])
                     })
                 }
                 self.overlays.showPoint(ctx, imageData: png, targets: targets, cancel: {})
@@ -583,6 +744,15 @@ public final class Core: NSObject {
     /// 입력창에 글을 대신 타이핑하지 않는다.
     private func ask() {
         let ctx = PointCapture.context(at: cursor())
+        if config.agentAssist.askViaChannel, let target = channelTarget() {
+            let name = mcpClients[target] ?? "에이전트"
+            pointed = (ctx, target, Date().addingTimeInterval(30))
+            pushChannel(ChannelMessages.ask(ctx), to: target)
+            activateHost(of: target)
+            overlays.showHUD("물어보기: \(name) 세션으로 보냄")
+            audit("ask", ["via": "channel", "to": name, "context_app": ctx.bundleID ?? ""])
+            return
+        }
         let askBundle = config.agent.askApp
         if let pid = mcpClients.keys.first(where: { AgentProcesses.alive($0) }) {
             pointed = (ctx, pid, Date().addingTimeInterval(30))
@@ -652,15 +822,31 @@ public final class Core: NSObject {
         let parent = agentParent(peerPID: peerPID, claimed: req.parentPID)
         let known = processes.register(pid: parent, via: "훅")
         let agent = known?.signer.display ?? "pid \(parent)"
+        let who = (req.agentKind ?? .claude).displayName
+        let summary = ToolSummary.summarize(toolName: req.toolName, inputJSON: req.toolInputJSON)
+        if parent > 0 {
+            agentLastHook[parent] = Date()
+            // 에이전트가 다시 움직이면 기다림 표시를 지운다
+            waitingAgents[parent] = nil
+        }
         if freezeState.frozen {
             audit("hook_denied_frozen", ["tool": req.toolName, "agent": agent])
+            record(who, summary + " · 거부 (멈춤 중)")
             reply(HookReply(decision: .deny, reason: "Retouch: 사람이 멈춤"))
             return
         }
-        guard config.agent.safetyEnabled else { reply(HookReply(decision: .passthrough)); return }
+        guard config.agent.safetyEnabled else { record(who, summary); reply(HookReply(decision: .passthrough)); return }
         guard let matched = AllowList(patterns: config.agent.gestureApproval).match(toolName: req.toolName,
                                                                                     toolInputJSON: req.toolInputJSON, cwd: req.cwd) else {
+            record(who, summary)
             reply(HookReply(decision: .passthrough))
+            return
+        }
+        if let g = approvals.activeGrant(for: req, agentPID: parent) {
+            audit("approval", ["decision": "allow", "how": "묶음 승인", "tool": req.toolName, "agent": agent, "matched": matched,
+                               "cwd": req.cwd ?? "", "until": ISO8601DateFormatter().string(from: g.until)])
+            record(who, summary + " · 허용 (\(Overlays.clock.string(from: g.until))까지 묶음 승인)")
+            reply(HookReply(decision: .allow, reason: "Retouch: 사람이 \(Overlays.clock.string(from: g.until))까지 허용한 같은 요청"))
             return
         }
         switch approvals.submit(req, agent: agent, agentPID: parent, matched: matched, reply: reply) {
@@ -668,6 +854,7 @@ public final class Core: NSObject {
             audit("approval_requested", ["tool": req.toolName, "agent": agent, "matched": matched])
         case .passthrough(let why):
             note("승인 요청을 원래 확인 창으로 넘김: \(why)")
+            record(who, summary)
             reply(HookReply(decision: .passthrough))
         }
     }
@@ -727,12 +914,17 @@ public final class Core: NSObject {
             return DeviceStatus(id: d.id.raw, kind: d.kind.rawValue, name: d.name, transport: d.transport, familyID: d.familyID,
                                 surfaceMM: [d.surfaceMM.x, d.surfaceMM.y], alive: true, lastFrameAgo: ago)
         }
+        let grants = approvals.grants.filter { $0.until > Date() }.map { GrantSummary(agent: $0.agent, what: $0.what, until: $0.until) }
+        let listeners = Set(channelWaiters.keys).union(channelSeen.keys).filter(channelListening)
+            .map { mcpClients[$0] ?? "pid \($0)" }.sorted()
         return CoreStatus(version: RetouchVersion.current, pid: getpid(), axTrusted: AXIsProcessTrusted(), eventTapActive: gate.isRunning,
                           enabled: config.enabled, pausedUntil: pausedUntil.flatMap { $0 > Date() ? $0 : nil }, control: controlState,
                           freeze: freezeState, devices: devices, recent: recent, hookSeen: hookSeen,
                           mcpClients: mcpClients.filter { AgentProcesses.alive($0.key) }.map(\.value).sorted(),
                           pendingApproval: approvals.summary, pendingSafetyChanges: pendingSafety, configError: store.lastError,
-                          secureInput: secureInput, recording: host.isRecording ? "녹화 중" : nil)
+                          secureInput: secureInput, recording: host.isRecording ? "녹화 중" : nil,
+                          waiting: waitingAgents.values.sorted { $0.since < $1.since }, activity: Array(activity.suffix(20)),
+                          grants: grants, channelListeners: listeners)
     }
 
     func visualizer() -> VisualizerSnapshot { host.visualizer(devices: hub.devices) }
@@ -877,6 +1069,7 @@ public final class Core: NSObject {
             note(s ? "보안 입력이 켜짐: 그동안 키보드 이벤트를 볼 수 없음" : "보안 입력이 꺼짐")
         }
         if !axTrusted && AXIsProcessTrusted() { axTrusted = true }
+        pruneWaiting()
         tick += 1
         // 시스템의 '탭하여 클릭하기'가 바뀌었을 수 있다
         if tick % 5 == 0 { refreshEngineContext() }

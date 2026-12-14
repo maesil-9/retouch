@@ -43,6 +43,11 @@ extension JSONValue {
         return nil
     }
 
+    var boolValue: Bool? {
+        if case .bool(let b) = self { return b }
+        return nil
+    }
+
     subscript(key: String) -> JSONValue? {
         guard case .object(let m) = self else { return nil }
         return m.first(where: { $0.key == key })?.value

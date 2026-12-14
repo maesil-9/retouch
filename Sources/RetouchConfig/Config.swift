@@ -101,6 +101,44 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     /// 물어보기가 여는 에이전트 앱
     public var askApp = "com.anthropic.claudefordesktop"
     public var watchOverlay = true
+    /// 승인 패널에서 '같은 요청은 다시 묻지 않기'를 고르면 이 시간(분) 동안 같은 요청을 ✓ 없이 허용한다. 0이면 이 선택지를 숨긴다
+    public var approvalGrantMinutes = 10
+    public init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case safetyEnabled, freezeOnPalm, freezeShortcut, humanFirst, notAgents, knownAgents, gestureApproval,
+             contextClipboardFallback, logDays, stopProcesses, touchIDResume, askApp, watchOverlay, approvalGrantMinutes
+    }
+
+    /// 빠진 열쇠는 기본값으로 둔다. 확인된 안전 설정 파일은 예전 버전이 쓴 것일 수 있다
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AgentSettings()
+        safetyEnabled = try c.decodeIfPresent(Bool.self, forKey: .safetyEnabled) ?? d.safetyEnabled
+        freezeOnPalm = try c.decodeIfPresent(Bool.self, forKey: .freezeOnPalm) ?? d.freezeOnPalm
+        freezeShortcut = try c.decodeIfPresent(String.self, forKey: .freezeShortcut) ?? d.freezeShortcut
+        humanFirst = try c.decodeIfPresent(HumanFirst.self, forKey: .humanFirst) ?? d.humanFirst
+        notAgents = try c.decodeIfPresent([String].self, forKey: .notAgents) ?? d.notAgents
+        knownAgents = try c.decodeIfPresent([String].self, forKey: .knownAgents) ?? d.knownAgents
+        gestureApproval = try c.decodeIfPresent([String].self, forKey: .gestureApproval) ?? d.gestureApproval
+        contextClipboardFallback = try c.decodeIfPresent(Bool.self, forKey: .contextClipboardFallback) ?? d.contextClipboardFallback
+        logDays = try c.decodeIfPresent(Int.self, forKey: .logDays) ?? d.logDays
+        stopProcesses = try c.decodeIfPresent(Bool.self, forKey: .stopProcesses) ?? d.stopProcesses
+        touchIDResume = try c.decodeIfPresent(Bool.self, forKey: .touchIDResume) ?? d.touchIDResume
+        askApp = try c.decodeIfPresent(String.self, forKey: .askApp) ?? d.askApp
+        watchOverlay = try c.decodeIfPresent(Bool.self, forKey: .watchOverlay) ?? d.watchOverlay
+        approvalGrantMinutes = try c.decodeIfPresent(Int.self, forKey: .approvalGrantMinutes) ?? d.approvalGrantMinutes
+    }
+}
+
+/// 안전과 상관없는 에이전트 편의 설정. 바꿀 때 ✓ 확인이 필요 없다
+public struct AgentAssistSettings: Codable, Sendable, Equatable {
+    /// 에이전트가 사람의 입력이나 허락을 기다리면 알린다 (트랙패드 진동, 화면 알림, 메뉴 막대 표시)
+    public var notifyWaiting = true
+    /// 에이전트가 할 일을 마치면 알린다
+    public var notifyDone = true
+    /// 물어보기를 에이전트 앱 대신 실행 중인 Claude Code 세션으로 보낸다 (채널)
+    public var askViaChannel = false
     public init() {}
 }
 
@@ -128,6 +166,7 @@ public struct RetouchConfiguration: Codable, Sendable, Equatable {
     /// 번들 id → 앱별 설정
     public var apps: [String: AppSetting] = [:]
     public var agent = AgentSettings()
+    public var agentAssist = AgentAssistSettings()
     public var advanced = AdvancedSettings()
 
     public init() {}

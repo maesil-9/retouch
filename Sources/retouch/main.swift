@@ -14,8 +14,11 @@ retouch \(RetouchVersion.current): Retouch 명령줄 도구
 사용법: retouch <명령> [옵션]
 
 에이전트 연동
-  hook pre-tool-use     Claude Code PreToolUse 훅으로 불린다 (표준 입력의 JSON을 읽어 코어에 묻는다)
-  mcp                   MCP 서버를 표준 입출력으로 실행한다 (Claude Code가 띄운다)
+  hook pre-tool-use     도구 실행 전 훅으로 불린다 (표준 입력의 JSON을 읽어 코어에 묻는다)
+  hook notification     에이전트가 사람을 기다린다는 알림 훅으로 불린다
+  hook stop             에이전트가 할 일을 마쳤다는 훅으로 불린다
+                        훅마다 --agent claude|codex|cursor|antigravity (기본 claude)
+  mcp                   MCP 서버를 표준 입출력으로 실행한다 (에이전트가 띄운다)
 
 상태와 멈추기
   status [--json]       코어 상태를 보여 준다
@@ -65,6 +68,9 @@ final class HookFinisher: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
 
+    let agent: AgentKind
+    init(agent: AgentKind) { self.agent = agent }
+
     func finish(_ reply: HookReply) -> Never {
         lock.lock()
         if done {
@@ -72,7 +78,7 @@ final class HookFinisher: @unchecked Sendable {
             while true { sleep(60) }
         }
         done = true
-        let out = HookOutput.render(reply)
+        let out = HookOutput.render(reply, agent: agent)
         if !out.isEmpty {
             try? FileHandle.standardOutput.write(contentsOf: Data((out + "\n").utf8))
         }
@@ -81,9 +87,23 @@ final class HookFinisher: @unchecked Sendable {
 }
 
 func runHook(_ args: [String]) -> Never {
-    // 모르는 훅 이벤트는 아무것도 출력하지 않아 Claude Code의 원래 흐름으로 넘긴다
-    guard args.first == "pre-tool-use" else { exit(0) }
-    let finisher = HookFinisher()
+    var agent = AgentKind.claude
+    if let i = args.firstIndex(of: "--agent"), i + 1 < args.count, let k = AgentKind(rawValue: args[i + 1]) { agent = k }
+    switch args.first {
+    case "pre-tool-use": break
+    case "notification", "stop":
+        // 알리기만 한다. 아무것도 출력하지 않고 늘 0으로 끝나 에이전트의 흐름을 바꾸지 않는다
+        let input = (try? FileHandle.standardInput.readToEnd()) ?? Data()
+        let parent = ProcessLookup.agentParent()
+        if let notice = NoticeInput.parse(input, event: args[0], agent: agent, parentPID: parent.pid) {
+            _ = try? CoreClient.shared.requestSync(.agentNotice(notice), timeout: 2)
+        }
+        exit(0)
+    default:
+        // 모르는 훅 이벤트는 아무것도 출력하지 않아 에이전트의 원래 흐름으로 넘긴다
+        exit(0)
+    }
+    let finisher = HookFinisher(agent: agent)
     let freezeURL = HookFallback.defaultFreezeFileURL
 
     // 훅 제한(120초)보다 먼저 스스로 결정한다
@@ -98,7 +118,7 @@ func runHook(_ args: [String]) -> Never {
     let input = (try? FileHandle.standardInput.readToEnd()) ?? Data()
     let parent = ProcessLookup.agentParent()
     let reply = HookRunner.decide(
-        input: input, parentPID: parent.pid, parentPath: parent.path,
+        input: input, agent: agent, parentPID: parent.pid, parentPath: parent.path,
         core: { try CoreClient.shared.requestSync($0, timeout: 62) },
         freezeFileURL: freezeURL, audit: AuditLog.shared)
     finisher.finish(reply)
@@ -156,6 +176,15 @@ func runStatus(_ args: [String]) -> Int32 {
         lines.append("MCP: \(ClaudeIntegration.mcpInstalled() ? "등록됨" : "등록 안 됨")"
             + (s.mcpClients.isEmpty ? "" : ", 연결: \(s.mcpClients.joined(separator: ", "))"))
         if let a = s.pendingApproval { lines.append("승인 대기: \(a.tool) (\(a.agent)), \(iso(a.expires))까지") }
+        for g in s.grants ?? [] { lines.append("묶음 승인: \(g.what) (\(g.agent)), \(iso(g.until))까지") }
+        for w in s.waiting ?? [] {
+            lines.append("\(w.kind == .waiting ? "사람을 기다림" : "할 일을 마침"): \(w.name) (\(iso(w.since)))\(w.message.map { " \($0)" } ?? "")")
+        }
+        if let l = s.channelListeners, !l.isEmpty { lines.append("채널을 기다리는 세션: \(l.joined(separator: ", "))") }
+        if let act = s.activity, !act.isEmpty {
+            lines.append("최근 에이전트 활동:")
+            for a in act.suffix(8) { lines.append("  \(iso(a.at)) \(a.agent): \(a.text)") }
+        }
         if !s.pendingSafetyChanges.isEmpty {
             lines.append("✓ 확인을 기다리는 안전 설정: \(s.pendingSafetyChanges.joined(separator: "; "))")
         }
@@ -241,7 +270,7 @@ func runInstallHook() -> Int32 {
     let path = ClaudeIntegration.cliPath
     let r = attempt("훅 설치") { try ClaudeIntegration.installHook(cliPath: path) }
     guard r == 0 else { return r }
-    oprint("Claude Code 훅을 설치했습니다: \(ClaudeIntegration.defaultSettingsURL.path)")
+    oprint("Claude Code 훅(PreToolUse, Notification, Stop)을 설치했습니다: \(ClaudeIntegration.defaultSettingsURL.path)")
     oprint("명령: \(path) hook pre-tool-use")
     oprint("이미 열려 있는 Claude Code 세션은 /hooks에서 확인하거나 다시 시작하세요.")
     if case .managed = ClaudeIntegration.hookState() {
@@ -292,6 +321,7 @@ func runUninstall(_ args: [String]) -> Int32 {
         eprint("다음을 지웁니다:")
         eprint("  - ~/.claude/settings.json의 Retouch 훅")
         eprint("  - ~/.claude.json의 retouch MCP 서버")
+        eprint("  - Codex CLI, Cursor, Antigravity CLI 설정에 넣은 Retouch 훅과 MCP 서버")
         eprint("  - \(support.path)")
         eprint("정말 지우려면 retouch uninstall --yes")
         return 64
@@ -304,6 +334,11 @@ func runUninstall(_ args: [String]) -> Int32 {
     if attempt("MCP 서버 등록 해제", { try ClaudeIntegration.uninstallMCP() }) == 0 {
         oprint("MCP 서버 등록을 지웠습니다.")
     } else { status = 1 }
+    for agent in OtherAgents.supported where OtherAgents.status(agent).kind != .notConnected {
+        if attempt("\(agent.displayName) 연결 해제", { try OtherAgents.disconnect(agent) }) == 0 {
+            oprint("\(agent.displayName) 연결을 지웠습니다.")
+        } else { status = 1 }
+    }
     if FileManager.default.fileExists(atPath: support.path) {
         if attempt("설정 폴더 삭제", { try FileManager.default.removeItem(at: support) }) == 0 {
             oprint("지웠습니다: \(support.path)")

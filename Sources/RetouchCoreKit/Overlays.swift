@@ -49,7 +49,7 @@ final class Overlays {
     private var hudLabel: NSTextField?
     private var hudHide: DispatchWorkItem?
 
-    func showHUD(_ text: String, symbol: String? = nil, near cgPoint: CGPoint? = nil) {
+    func showHUD(_ text: String, symbol: String? = nil, near cgPoint: CGPoint? = nil, duration: Double = 0.9) {
         guard !muted else { return }
         let p = appKitPoint(cgPoint ?? (CGEvent(source: nil)?.location ?? .zero))
         if hud == nil {
@@ -89,7 +89,7 @@ final class Overlays {
             }, completionHandler: { self?.hud?.orderOut(nil) })
         }
         hudHide = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
     }
 
     // MARK: 그리기 궤적
@@ -136,19 +136,33 @@ final class Overlays {
 
     private var borders: [OverlayPanel] = []
 
-    func showFreeze(reason: String, touchID: Bool) {
+    /// activity: 멈추기 전 에이전트가 한 일 (최신이 뒤). title은 그 목록의 제목
+    func showFreeze(reason: String, touchID: Bool, activity: [ActivityItem] = [], activityTitle: String = "") {
         guard !muted else { return }
         hideFreeze()
+        let main = NSScreen.main ?? NSScreen.screens.first
         for s in NSScreen.screens {
             let panel = OverlayPanel(frame: s.frame, level: Levels.border)
             let v = FreezeBorderView(frame: CGRect(origin: .zero, size: s.frame.size))
             v.text = "에이전트 멈춤 · \(reason) — 계속하려면 트랙패드에 ✓\(touchID ? " 또는 Touch ID" : "")"
+            if s == main {
+                v.activityTitle = activityTitle
+                v.activity = activity.suffix(FreezeBorderView.maxActivity).map { item in
+                    (Self.clock.string(from: item.at), item.agent, item.text)
+                }
+            }
             v.autoresizingMask = [.width, .height]
             panel.contentView?.addSubview(v)
             panel.orderFrontRegardless()
             borders.append(panel)
         }
     }
+
+    static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
 
     func hideFreeze() {
         borders.forEach { $0.orderOut(nil) }
@@ -158,14 +172,36 @@ final class Overlays {
     // MARK: 승인 패널 (버튼 없음, 키보드 단축키 없음)
 
     private(set) var approvalPanel: OverlayPanel?
+    private var grantToggle: ((Bool) -> Void)?
+    private var grantHint: NSTextField?
+    private var grantMinutes = 0
 
-    func showApproval(_ item: ApprovalQueue.Item) {
+    /// grantMinutes가 0보다 크면 '같은 요청은 다시 묻지 않기' 상자를 둔다. 사람의 클릭만 받는다
+    func showApproval(_ item: ApprovalQueue.Item, grantMinutes: Int = 0, grantWhat: String = "",
+                      onGrantToggle: ((Bool) -> Void)? = nil) {
         hideApproval()
         guard !muted else { return }
         guard let s = NSScreen.main ?? NSScreen.screens.first else { return }
-        let size = CGSize(width: min(760, s.frame.width - 80), height: 430)
+        let grantable = grantMinutes > 0 && onGrantToggle != nil
+        self.grantMinutes = grantMinutes
+        grantToggle = grantable ? onGrantToggle : nil
+        let size = CGSize(width: min(760, s.frame.width - 80), height: grantable ? 470 : 430)
         let frame = CGRect(x: s.frame.midX - size.width / 2, y: s.frame.midY - size.height / 2, width: size.width, height: size.height)
-        let panel = OverlayPanel(frame: frame, level: Levels.approval)
+        // 상자가 있으면 마우스를 받는다. 합성 클릭은 EventGate가 버리고, 상자는 출처가 사람인 클릭만 받는다
+        let panel = OverlayPanel(frame: frame, level: Levels.approval, mouse: grantable)
+        let (fx, hint) = Self.approvalView(item, size: size, grantable: grantable, grantMinutes: grantMinutes, grantWhat: grantWhat,
+                                           target: self, action: #selector(grantClicked(_:)))
+        grantHint = hint
+        panel.contentView?.addSubview(fx)
+        panel.orderFrontRegardless()
+        approvalPanel = panel
+        watchView?.hideStep = true
+        watchView?.needsDisplay = true
+    }
+
+    /// 승인 패널의 내용. 창에 올리지 않고도 만들 수 있게 따로 둔다
+    static func approvalView(_ item: ApprovalQueue.Item, size: CGSize, grantable: Bool, grantMinutes: Int, grantWhat: String,
+                             target: AnyObject?, action: Selector?) -> (NSView, NSTextField) {
         let fx = NSVisualEffectView(frame: CGRect(origin: .zero, size: size))
         fx.material = .hudWindow
         fx.state = .active
@@ -179,7 +215,8 @@ final class Overlays {
         title.frame = CGRect(x: 24, y: size.height - 48, width: size.width - 48, height: 28)
         fx.addSubview(title)
 
-        let body = NSTextView(frame: CGRect(x: 24, y: 78, width: size.width - 48, height: size.height - 140))
+        let bottom: CGFloat = grantable ? 118 : 78
+        let body = NSTextView(frame: CGRect(x: 24, y: bottom, width: size.width - 48, height: size.height - bottom - 62))
         body.isEditable = false
         body.isSelectable = false
         body.drawsBackground = false
@@ -201,27 +238,48 @@ final class Overlays {
         scroll.drawsBackground = false
         fx.addSubview(scroll)
 
+        if grantable {
+            let box = HumanOnlyCheckbox(checkboxWithTitle: "\(grantMinutes)분 동안 같은 요청은 다시 묻지 않기 · \(grantWhat)",
+                                        target: target, action: action)
+            box.font = .systemFont(ofSize: 13)
+            box.lineBreakMode = .byTruncatingMiddle
+            box.frame = CGRect(x: 22, y: 78, width: size.width - 44, height: 24)
+            fx.addSubview(box)
+        }
         let hint = NSTextField(labelWithString: "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 60초가 지나면 거부합니다.")
         hint.font = .systemFont(ofSize: 14, weight: .semibold)
         hint.textColor = .systemOrange
         hint.frame = CGRect(x: 24, y: 40, width: size.width - 48, height: 22)
         fx.addSubview(hint)
-        let hint2 = NSTextField(labelWithString: "이 패널은 클릭과 키 입력을 받지 않습니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요.")
+        let hint2 = NSTextField(labelWithString: grantable
+            ? "허용과 거부는 그리기로만 합니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요."
+            : "이 패널은 클릭과 키 입력을 받지 않습니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요.")
         hint2.font = .systemFont(ofSize: 11)
         hint2.textColor = .secondaryLabelColor
         hint2.frame = CGRect(x: 24, y: 18, width: size.width - 48, height: 18)
         fx.addSubview(hint2)
+        return (fx, hint)
+    }
 
-        panel.contentView?.addSubview(fx)
-        panel.orderFrontRegardless()
-        approvalPanel = panel
-        watchView?.hideStep = true
-        watchView?.needsDisplay = true
+    @objc private func grantClicked(_ sender: NSButton) {
+        // 사람이 누른 클릭만 받는다 (출처 PID가 0). 아니면 되돌린다
+        let human = NSApp.currentEvent?.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) == 0
+        guard human else {
+            sender.state = sender.state == .on ? .off : .on
+            return
+        }
+        let on = sender.state == .on
+        grantToggle?(on)
+        grantHint?.stringValue = on
+            ? "트랙패드에 ✓를 그리면 허용하고, \(grantMinutes)분 동안 같은 요청은 다시 묻지 않습니다. X를 그리면 거부합니다."
+            : "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 60초가 지나면 거부합니다."
     }
 
     func hideApproval() {
         approvalPanel?.orderOut(nil)
         approvalPanel = nil
+        grantToggle = nil
+        grantHint = nil
         watchView?.hideStep = false
         watchView?.needsDisplay = true
     }
@@ -440,8 +498,17 @@ final class TrailView: NSView {
     }
 }
 
+/// 활성화되지 않는 패널에서도 첫 클릭을 받는 확인 상자
+final class HumanOnlyCheckbox: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class FreezeBorderView: NSView {
+    static let maxActivity = 10
     var text = ""
+    var activityTitle = ""
+    /// (시각, 에이전트, 한 일)
+    var activity: [(String, String, String)] = []
 
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.insetBy(dx: 3, dy: 3)
@@ -456,6 +523,42 @@ final class FreezeBorderView: NSView {
         NSColor.systemRed.withAlphaComponent(0.92).setFill()
         NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8).fill()
         s.draw(at: CGPoint(x: box.minX + 14, y: box.minY + 6))
+        drawActivity(below: box.minY - 14)
+    }
+
+    /// 멈추기 전 에이전트가 한 일을 배너 아래 카드에 적는다
+    private func drawActivity(below top: CGFloat) {
+        guard !activityTitle.isEmpty else { return }
+        let titleAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: NSColor.white]
+        let timeAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular),
+                                                        .foregroundColor: NSColor.white.withAlphaComponent(0.7)]
+        let agentAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .semibold),
+                                                         .foregroundColor: NSColor.white.withAlphaComponent(0.85)]
+        let textAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
+                                                        .foregroundColor: NSColor.white]
+        let width = min(720, bounds.width - 80)
+        let rowH: CGFloat = 20
+        let rows = max(activity.count, 1)
+        let height = 50 + CGFloat(rows) * rowH
+        let card = CGRect(x: bounds.midX - width / 2, y: top - height, width: width, height: height)
+        NSColor.black.withAlphaComponent(0.78).setFill()
+        NSBezierPath(roundedRect: card, xRadius: 10, yRadius: 10).fill()
+        NSAttributedString(string: activityTitle, attributes: titleAttrs).draw(at: CGPoint(x: card.minX + 16, y: card.maxY - 30))
+        // 세 칸을 같은 방식(줄 상자 아래쪽 기준)으로 그려야 글자 기준선이 맞는다
+        func cell(_ text: String, _ attrs: [NSAttributedString.Key: Any], x: CGFloat, w: CGFloat, y: CGFloat) {
+            NSAttributedString(string: text, attributes: attrs)
+                .draw(with: CGRect(x: x, y: y, width: w, height: rowH), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        }
+        if activity.isEmpty {
+            cell("기록된 활동이 없습니다", agentAttrs, x: card.minX + 16, w: card.width - 32, y: card.maxY - 36 - rowH)
+            return
+        }
+        for (i, row) in activity.enumerated() {
+            let y = card.maxY - 36 - CGFloat(i + 1) * rowH
+            cell(row.0, timeAttrs, x: card.minX + 16, w: 66, y: y)
+            cell(row.1, agentAttrs, x: card.minX + 86, w: 120, y: y)
+            cell(row.2, textAttrs, x: card.minX + 212, w: card.width - 228, y: y)
+        }
     }
 }
 

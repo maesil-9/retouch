@@ -13,13 +13,14 @@ struct MenuBarLabel: View {
             .accessibilityLabel(accessibilityText)
     }
 
-    private enum Look { case normal, hollow, frozen, problem }
+    private enum Look { case normal, hollow, frozen, problem, waiting }
 
     private var look: Look {
         if state.isFrozen { return .frozen }
         guard state.didFirstPoll else { return .normal }
         guard let s = state.status else { return .problem }
         if !s.axTrusted || !s.eventTapActive || s.devices.contains(where: { !$0.alive }) { return .problem }
+        if s.waiting?.isEmpty == false { return .waiting }
         if !s.enabled || state.pausedUntil != nil { return .hollow }
         return .normal
     }
@@ -30,6 +31,7 @@ struct MenuBarLabel: View {
         case .hollow: "Retouch 일시 정지"
         case .frozen: "Retouch 에이전트 멈춤"
         case .problem: "Retouch 확인 필요"
+        case .waiting: "Retouch 에이전트가 기다림"
         }
     }
 
@@ -40,11 +42,12 @@ struct MenuBarLabel: View {
         case .hollow: name = "hand.tap"
         case .frozen: name = "hand.raised.fill"
         case .problem: name = "exclamationmark.triangle"
+        case .waiting: name = "ellipsis.bubble.fill"
         }
         let base = NSImage(systemSymbolName: name, accessibilityDescription: accessibilityText) ?? NSImage()
-        if look == .frozen {
+        if look == .frozen || look == .waiting {
             let conf = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
-                .applying(NSImage.SymbolConfiguration(paletteColors: [.systemRed]))
+                .applying(NSImage.SymbolConfiguration(paletteColors: [look == .frozen ? .systemRed : .systemOrange]))
             let img = base.withSymbolConfiguration(conf) ?? base
             img.isTemplate = false
             return img
@@ -146,6 +149,9 @@ struct MenuBarContent: View {
 
     @ViewBuilder private var agentSection: some View {
         Section("에이전트") {
+            ForEach(state.status?.waiting ?? []) { w in
+                Text("\(w.name): \(w.kind == .waiting ? "사람을 기다림" : "할 일을 마침") (\(Fmt.relative(w.since)))")
+            }
             if let s = state.claudeConnectedSummary {
                 Text("Claude Code: \(s)")
             } else {
@@ -169,6 +175,9 @@ struct MenuBarContent: View {
                 Button(freezeTitle) { state.freezeAgents() }
             }
 
+            ForEach(Array((state.status?.grants ?? []).enumerated()), id: \.offset) { _, g in
+                Text("묶음 승인: \(g.what) (\(Fmt.time(g.until))까지)")
+            }
             if let p = state.status?.pendingApproval {
                 Text("승인 대기: \(p.tool) · \(p.agent)")
                 Text("트랙패드에 ✓를 그리면 허용, ✗는 거부 (\(Fmt.relative(p.expires)) 만료)")

@@ -1,3 +1,4 @@
+import AgentBridge
 import Foundation
 import RetouchIPC
 import TouchKit
@@ -20,8 +21,22 @@ final class ApprovalQueue {
     static let timeout: TimeInterval = 60
     static let showBeforeStroke: Double = 1.0
 
+    /// 사람이 '같은 요청은 다시 묻지 않기'를 고르고 ✓한 것. 기한 안에는 같은 에이전트의 같은 요청을 ✓ 없이 허용한다
+    struct Grant {
+        let key: String
+        let agentPID: pid_t
+        let agent: String
+        let what: String
+        let until: Date
+    }
+
     private(set) var current: Item?
     private var queue: [Item] = []
+    private(set) var grants: [Grant] = []
+    /// 묶음 승인 기한(분). 0이면 묶음 승인을 받지 않는다
+    var grantMinutes = 10
+    /// 지금 패널에서 사람이 '다시 묻지 않기'를 골랐는지
+    private(set) var grantChosen = false
     private var approvals: [Date] = []
     private var denyCooldownUntil = Date.distantPast
     private var perAgent: [pid_t: [Date]] = [:]
@@ -62,8 +77,40 @@ final class ApprovalQueue {
         if occluded { return "다른 창이 승인 패널을 가리고 있어 ✓를 받지 않음" }
         if strokeBegan - shown < Self.showBeforeStroke { return "패널이 뜬 지 1초가 안 되어 ✓를 받지 않음" }
         approvals.append(Date())
-        finish(HookReply(decision: .allow, reason: "Retouch: 트랙패드 ✓로 승인"), how: "✓")
+        // 어느 에이전트인지 모르면(pid 0) 묶음 승인을 만들지 않는다
+        if grantChosen && grantMinutes > 0 && cur.agentPID > 0 {
+            let g = Self.grantKey(cur.request)
+            grants.removeAll { $0.key == g.key && $0.agentPID == cur.agentPID }
+            grants.append(Grant(key: g.key, agentPID: cur.agentPID, agent: cur.agent, what: g.what,
+                                until: Date().addingTimeInterval(Double(grantMinutes) * 60)))
+            finish(HookReply(decision: .allow, reason: "Retouch: 트랙패드 ✓로 승인 (\(grantMinutes)분 동안 같은 요청 허용)"),
+                   how: "✓ (\(grantMinutes)분 허용)")
+        } else {
+            finish(HookReply(decision: .allow, reason: "Retouch: 트랙패드 ✓로 승인"), how: "✓")
+        }
         return nil
+    }
+
+    /// 사람이 패널의 '다시 묻지 않기'를 바꿨다
+    func setGrantChosen(_ on: Bool) {
+        guard let cur = current, cur.agentPID > 0, grantMinutes > 0 else { return }
+        grantChosen = on
+    }
+
+    /// 기한 안의 묶음 승인이 이 요청에 맞는지
+    func activeGrant(for req: HookRequest, agentPID: pid_t) -> Grant? {
+        guard agentPID > 0 else { return nil }
+        let now = Date()
+        grants.removeAll { $0.until <= now || !AgentProcesses.alive($0.agentPID) }
+        let key = Self.grantKey(req).key
+        return grants.first { $0.key == key && $0.agentPID == agentPID }
+    }
+
+    /// 멈추면 묶음 승인을 모두 거둔다
+    func clearGrants() { grants.removeAll() }
+
+    static func grantKey(_ req: HookRequest) -> (key: String, what: String) {
+        ToolSummary.grantKey(toolName: req.toolName, inputJSON: req.toolInputJSON, cwd: req.cwd)
     }
 
     func deny(reason: String = "Retouch: 사람이 거부", how: String = "✗") {
@@ -76,6 +123,7 @@ final class ApprovalQueue {
         let all = (current.map { [$0] } ?? []) + queue
         queue.removeAll()
         current = nil
+        grantChosen = false
         onHide?()
         for i in all {
             i.reply(HookReply(decision: .deny, reason: reason))
@@ -91,6 +139,7 @@ final class ApprovalQueue {
     private func finish(_ reply: HookReply, how: String) {
         guard let cur = current else { return }
         current = nil
+        grantChosen = false
         onHide?()
         cur.reply(reply)
         onDecided?(cur, reply, how)

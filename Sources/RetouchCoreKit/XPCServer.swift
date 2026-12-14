@@ -67,6 +67,8 @@ extension Core {
         case .mcpGetPointedContext: respond(.pointedContext(mcpPointed(peerPID: peerPID)))
         case .mcpReportStep(_, let text, let progress): mcpStep(peerPID: peerPID, text: text, progress: progress); respond(.ok)
         case .mcpGetControlState: respond(.controlState(controlState))
+        case .agentNotice(let n): agentNotice(n, peerPID: peerPID); respond(.ok)
+        case .mcpWaitEvent: mcpWaitEvent(peerPID: peerPID, respond: respond)
         case .quit:
             guard AgentProcesses.path(of: peerPID).map({ URL(fileURLWithPath: $0).lastPathComponent }) == "RetouchApp" else {
                 respond(.error("Retouch 끄기는 메뉴 막대에서만 할 수 있습니다"))

@@ -64,6 +64,76 @@ public struct RecentGesture: Codable, Sendable {
     public init(name: String, app: String?, at: Date) { self.name = name; self.app = app; self.at = at }
 }
 
+/// 훅과 MCP로 붙는 에이전트 종류. 훅 입출력 형식이 저마다 다르다
+public enum AgentKind: String, Codable, Sendable, CaseIterable {
+    case claude, codex, cursor, antigravity
+
+    public var displayName: String {
+        switch self {
+        case .claude: "Claude Code"
+        case .codex: "Codex CLI"
+        case .cursor: "Cursor"
+        case .antigravity: "Antigravity CLI"
+        }
+    }
+}
+
+/// 에이전트 훅이 알려 온 상태 (입력을 기다림, 할 일을 마침)
+public struct AgentNotice: Codable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        /// 사람의 입력이나 허락을 기다린다
+        case waiting
+        /// 할 일을 마쳤다
+        case done
+    }
+
+    public var kind: Kind
+    public var agent: AgentKind
+    /// 에이전트가 준 알림 문구 (있으면)
+    public var message: String?
+    /// 훅 명령을 띄운 프로세스
+    public var parentPID: Int32
+    public init(kind: Kind, agent: AgentKind, message: String?, parentPID: Int32) {
+        self.kind = kind; self.agent = agent; self.message = message; self.parentPID = parentPID
+    }
+}
+
+/// 사람을 기다리는 에이전트 (메뉴 막대에 보인다)
+public struct WaitingAgent: Codable, Sendable, Identifiable {
+    public var id: Int32
+    public var name: String
+    public var kind: AgentNotice.Kind
+    public var message: String?
+    public var since: Date
+    public init(id: Int32, name: String, kind: AgentNotice.Kind, message: String?, since: Date) {
+        self.id = id; self.name = name; self.kind = kind; self.message = message; self.since = since
+    }
+}
+
+/// 에이전트가 한 일 한 줄 (멈춤 화면과 상태에 보인다)
+public struct ActivityItem: Codable, Sendable {
+    public var at: Date
+    public var agent: String
+    public var text: String
+    public init(at: Date, agent: String, text: String) { self.at = at; self.agent = agent; self.text = text }
+}
+
+/// 같은 요청을 ✓ 없이 허용하는 기한
+public struct GrantSummary: Codable, Sendable {
+    public var agent: String
+    public var what: String
+    public var until: Date
+    public init(agent: String, what: String, until: Date) { self.agent = agent; self.what = what; self.until = until }
+}
+
+/// MCP 서버가 Claude Code 세션에 채널 알림으로 보낼 것
+public struct ChannelEvent: Codable, Sendable, Equatable {
+    public var content: String
+    /// 열쇠는 영문자, 숫자, 밑줄만 (Claude Code가 다른 열쇠는 버린다)
+    public var meta: [String: String]
+    public init(content: String, meta: [String: String]) { self.content = content; self.meta = meta }
+}
+
 public struct ApprovalSummary: Codable, Sendable {
     public var id: String
     public var tool: String
@@ -93,11 +163,22 @@ public struct CoreStatus: Codable, Sendable {
     public var configError: String?
     public var secureInput: Bool
     public var recording: String?
+    // 아래는 1.0.4에서 더했다. 예전 코어의 답에는 없다
+    /// 사람을 기다리는 에이전트
+    public var waiting: [WaitingAgent]?
+    /// 에이전트가 최근에 한 일 (최신이 뒤)
+    public var activity: [ActivityItem]?
+    /// 같은 요청을 ✓ 없이 허용하는 중인 것
+    public var grants: [GrantSummary]?
+    /// 채널 알림을 받으려고 기다리는 MCP 클라이언트
+    public var channelListeners: [String]?
 
     public init(version: String, pid: Int32, axTrusted: Bool, eventTapActive: Bool, enabled: Bool, pausedUntil: Date?,
                 control: ControlState, freeze: FreezeState, devices: [DeviceStatus], recent: RecentGesture?, hookSeen: Date?,
                 mcpClients: [String], pendingApproval: ApprovalSummary?, pendingSafetyChanges: [String], configError: String?,
-                secureInput: Bool, recording: String?) {
+                secureInput: Bool, recording: String?, waiting: [WaitingAgent]? = nil, activity: [ActivityItem]? = nil,
+                grants: [GrantSummary]? = nil, channelListeners: [String]? = nil) {
+        self.waiting = waiting; self.activity = activity; self.grants = grants; self.channelListeners = channelListeners
         self.version = version; self.pid = pid; self.axTrusted = axTrusted; self.eventTapActive = eventTapActive
         self.enabled = enabled; self.pausedUntil = pausedUntil; self.control = control; self.freeze = freeze
         self.devices = devices; self.recent = recent; self.hookSeen = hookSeen; self.mcpClients = mcpClients
@@ -149,10 +230,13 @@ public struct HookRequest: Codable, Sendable {
     /// 훅 명령을 띄운 프로세스 (보통 Claude Code)
     public var parentPID: Int32
     public var parentPath: String?
+    /// 훅을 부른 에이전트 종류. 없으면 Claude Code
+    public var agentKind: AgentKind?
 
-    public init(toolName: String, toolInputJSON: String, cwd: String?, sessionID: String?, parentPID: Int32, parentPath: String?) {
+    public init(toolName: String, toolInputJSON: String, cwd: String?, sessionID: String?, parentPID: Int32, parentPath: String?,
+                agentKind: AgentKind? = nil) {
         self.toolName = toolName; self.toolInputJSON = toolInputJSON; self.cwd = cwd; self.sessionID = sessionID
-        self.parentPID = parentPID; self.parentPath = parentPath
+        self.parentPID = parentPID; self.parentPath = parentPath; self.agentKind = agentKind
     }
 }
 
@@ -210,6 +294,10 @@ public enum IPCRequest: Codable, Sendable {
     case mcpGetPointedContext(parentPID: Int32)
     case mcpReportStep(parentPID: Int32, text: String, progress: Double?)
     case mcpGetControlState
+    /// 에이전트 훅이 상태를 알린다 (입력을 기다림, 할 일을 마침)
+    case agentNotice(AgentNotice)
+    /// MCP 서버가 채널 알림을 기다린다. 코어는 보낼 것이 생기거나 조금 지나면 답한다
+    case mcpWaitEvent(parentPID: Int32)
     /// Retouch를 끈다. 메뉴 막대 앱만 보낼 수 있고, 에이전트 안전 기능이 켜져 있으면 ✓로 확인한다
     case quit
 }
@@ -224,4 +312,6 @@ public enum IPCResponse: Codable, Sendable {
     case pointedContext(PointedContext?)
     case controlState(ControlState)
     case quit(confirmNeeded: Bool)
+    /// mcpWaitEvent의 답. 보낼 것이 없으면 nil
+    case channelEvent(ChannelEvent?)
 }

@@ -32,6 +32,10 @@ final class AppState {
     var claude: ClaudeConnection?
     /// 방금 연결해서 Claude Code를 다시 시작하라고 알려야 하는지
     var claudeNeedsRestart = false
+    /// 다른 에이전트(Codex CLI, Cursor, Antigravity CLI)의 연결 상태
+    var otherAgents: [AgentKind: OtherAgents.Status] = [:]
+    /// 방금 연결한 다른 에이전트에서 사람이 할 일
+    var otherAgentNotes: [AgentKind: String] = [:]
 
     // MARK: 로그인 항목
 
@@ -248,6 +252,9 @@ final class AppState {
             claude = c
             hookState = c.hook
             mcpInstalled = c.mcpCommand != nil
+            otherAgents = await Task.detached {
+                Dictionary(uniqueKeysWithValues: OtherAgents.supported.map { ($0, OtherAgents.status($0)) })
+            }.value
         } else {
             let hook = await Task.detached { ClaudeIntegration.hookState() }.value
             hookState = hook
@@ -279,6 +286,20 @@ final class AppState {
     func disconnectClaude() {
         runIntegration("Claude Code 연결 해제", onSuccess: { [weak self] in self?.claudeNeedsRestart = false }) {
             try ClaudeIntegration.disconnect()
+        }
+    }
+
+    func connectOther(_ agent: AgentKind) {
+        runIntegration("\(agent.displayName) 연결", onSuccess: { [weak self] in
+            self?.otherAgentNotes[agent] = OtherAgents.afterConnectNote(agent)
+        }) {
+            try OtherAgents.connect(agent)
+        }
+    }
+
+    func disconnectOther(_ agent: AgentKind) {
+        runIntegration("\(agent.displayName) 연결 해제", onSuccess: { [weak self] in self?.otherAgentNotes[agent] = nil }) {
+            try OtherAgents.disconnect(agent)
         }
     }
 

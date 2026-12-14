@@ -81,3 +81,37 @@ import Testing
         #expect(entry["args"] as? [String] == ["mcp"])
     }
 }
+
+/// 1.0.3이 연결한 설정(훅은 PreToolUse만)은 업데이트가 필요하다
+@Suite struct ClaudeConnectionUpgradeTests {
+    let cli = "/Applications/Retouch.app/Contents/MacOS/retouch"
+
+    @Test func preToolUseOnlyIsOutdatedUntilReconnected() throws {
+        let tmp = try TempDir()
+        let settings = tmp.url.appendingPathComponent(".claude/settings.json")
+        let claudeJSON = tmp.url.appendingPathComponent(".claude.json")
+        let managed = tmp.url.appendingPathComponent("managed.json")
+        try write(#"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"\#(cli) hook pre-tool-use","timeout":120}]}]}}"#,
+                  to: settings)
+        try ClaudeIntegration.installMCP(claudeJSONURL: claudeJSON, cliPath: cli)
+        func kind() -> ClaudeConnection.Kind {
+            ClaudeIntegration.connection(settingsURL: settings, managedSettingsURL: managed, claudeJSONURL: claudeJSON,
+                                         home: tmp.url, cliPath: cli).kind
+        }
+        #expect(kind() == .outdated)
+        try ClaudeIntegration.connect(settingsURL: settings, claudeJSONURL: claudeJSON, cliPath: cli)
+        #expect(kind() == .connected)
+        let hooks = jsonObject(at: settings)?["hooks"] as? [String: Any]
+        let pre = (hooks?["PreToolUse"] as? [[String: Any]]) ?? []
+        #expect(pre.count == 1)
+        let notification = (hooks?["Notification"] as? [[String: Any]])?.first
+        #expect(notification?["matcher"] == nil)
+        let entry = (notification?["hooks"] as? [[String: Any]])?.first
+        #expect(entry?["command"] as? String == "\(cli) hook notification")
+        #expect(entry?["timeout"] as? Int == 10)
+        #expect((((hooks?["Stop"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first?["command"] as? String) == "\(cli) hook stop")
+
+        try ClaudeIntegration.uninstallHook(settingsURL: settings)
+        #expect(jsonObject(at: settings)?["hooks"] == nil)
+    }
+}

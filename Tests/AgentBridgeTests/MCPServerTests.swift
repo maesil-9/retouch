@@ -3,6 +3,12 @@ import RetouchIPC
 import Testing
 @testable import AgentBridge
 
+/// 채널 알림을 기다리는 호출이 실제 코어에 가지 않게 그냥 잠재운다
+let parkedWait = CoreHandler { _ in
+    Thread.sleep(forTimeInterval: 3600)
+    return .channelEvent(nil)
+}
+
 /// 가짜 코어: 받은 요청을 기록하고 정해 둔 답을 준다
 final class FakeCore: @unchecked Sendable {
     private let lock = NSLock()
@@ -49,7 +55,7 @@ final class FakeCore: @unchecked Sendable {
 
 @Suite struct MCPServerTests {
     let fake = FakeCore()
-    var server: MCPServer { MCPServer(core: fake.handler, parentPID: 4242, parentPath: "/usr/local/bin/claude", version: "9.9") }
+    var server: MCPServer { MCPServer(core: fake.handler, waitCore: parkedWait, parentPID: 4242, parentPath: "/usr/local/bin/claude", version: "9.9") }
 
     func send(_ s: MCPServer, _ obj: [String: Any]) -> [String: Any]? {
         let d = try? JSONSerialization.data(withJSONObject: obj)
@@ -85,7 +91,8 @@ final class FakeCore: @unchecked Sendable {
         let s = server
         let r = try #require(initialize(s)?["result"] as? [String: Any])
         #expect(r["protocolVersion"] as? String == "2025-06-18")
-        #expect((r["capabilities"] as? [String: Any])?.keys.sorted() == ["tools"])
+        #expect((r["capabilities"] as? [String: Any])?.keys.sorted() == ["experimental", "tools"])
+        #expect(((r["capabilities"] as? [String: Any])?["experimental"] as? [String: Any])?["claude/channel"] != nil)
         #expect((r["capabilities"] as? [String: Any])?["tools"] as? [String: Any] != nil)
         #expect((r["serverInfo"] as? [String: Any])?["name"] as? String == "retouch")
         #expect((r["serverInfo"] as? [String: Any])?["version"] as? String == "9.9")
@@ -223,7 +230,7 @@ final class FakeCore: @unchecked Sendable {
     func reportStepRejectsBadArguments(_ argsJSON: String) throws {
         let args = try #require(jsonObject(argsJSON))
         let f = FakeCore()
-        let s = MCPServer(core: f.handler, parentPID: 1, parentPath: nil)
+        let s = MCPServer(core: f.handler, waitCore: parkedWait, parentPID: 1, parentPath: nil)
         let r = call(s, "report_step", args)
         #expect(r?["isError"] as? Bool == true)
         #expect(!f.requests.contains { if case .mcpReportStep = $0 { return true }; return false })
@@ -242,7 +249,7 @@ final class FakeCore: @unchecked Sendable {
     }
 
     @Test func coreErrorReplyGivesToolError() {
-        let s = MCPServer(core: CoreHandler { _ in .error("거부됨") }, parentPID: 1, parentPath: nil)
+        let s = MCPServer(core: CoreHandler { _ in .error("거부됨") }, waitCore: parkedWait, parentPID: 1, parentPath: nil)
         let r = call(s, "get_control_state")
         #expect(r?["isError"] as? Bool == true)
         #expect(texts(r).first?.contains("거부됨") == true)
