@@ -7,7 +7,10 @@ public struct Params: Sendable, Equatable, Codable {
     public var doubleTapGap: Double = 0.280
     public var slideMin: Float = 12
     public var sideGap: Float = 9
+    /// 네 손가락 길게 누르기 (지켜보기)
     public var holdMin: Double = 0.500
+    /// 세 손가락 길게 누르기 (이거). 세 손가락을 잠깐 얹는 일이 잦아 네 손가락보다 길게 둔다
+    public var pointHold: Double = 0.800
     public var palmCover: Double = 0.300
     public var edgeZone: Float = 12
     public var gateHold: Double = 0.060
@@ -31,7 +34,7 @@ public struct Params: Sendable, Equatable, Codable {
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case fixStill, fixDrift, tapMax, tapTravel, doubleTapGap, slideMin, sideGap, holdMin, palmCover, edgeZone, gateHold, pressHold, together, liftTogether, drawSpread, drawStart, palmSize, palmMajor, palmConfirm, rightEdge }
+    enum CodingKeys: String, CodingKey { case fixStill, fixDrift, tapMax, tapTravel, doubleTapGap, slideMin, sideGap, holdMin, pointHold, palmCover, edgeZone, gateHold, pressHold, together, liftTogether, drawSpread, drawStart, palmSize, palmMajor, palmConfirm, rightEdge }
 
     /// 빠진 키는 기본값을 쓴다 (설정 파일에 일부만 적어도 된다)
     public init(from decoder: Decoder) throws {
@@ -44,6 +47,7 @@ public struct Params: Sendable, Equatable, Codable {
         if let v = try c.decodeIfPresent(Float.self, forKey: .slideMin) { slideMin = v }
         if let v = try c.decodeIfPresent(Float.self, forKey: .sideGap) { sideGap = v }
         if let v = try c.decodeIfPresent(Double.self, forKey: .holdMin) { holdMin = v }
+        if let v = try c.decodeIfPresent(Double.self, forKey: .pointHold) { pointHold = v }
         if let v = try c.decodeIfPresent(Double.self, forKey: .palmCover) { palmCover = v }
         if let v = try c.decodeIfPresent(Float.self, forKey: .edgeZone) { edgeZone = v }
         if let v = try c.decodeIfPresent(Double.self, forKey: .gateHold) { gateHold = v }
@@ -70,6 +74,7 @@ public struct Params: Sendable, Equatable, Codable {
         p.slideMin = slideMin / Float(s)
         p.sideGap = sideGap / Float(s)
         p.holdMin = holdMin / s
+        p.pointHold = pointHold / s
         p.drawStart = drawStart / Float(s)
         return p
     }

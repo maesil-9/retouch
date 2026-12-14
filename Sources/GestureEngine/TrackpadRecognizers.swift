@@ -271,7 +271,7 @@ final class FingerHold: Recognizer {
         guard begins.max()! - begins.min()! <= p.together * 0.85,
               f.fingers.allSatisfy({ $0.travel <= p.tapTravel && $0.maxConcurrent == count }) else { return out }
         out.holdClicks = true
-        if f.time - begins.max()! >= p.holdMin {
+        if f.time - begins.max()! >= (count == 3 ? p.pointHold : p.holdMin) {
             out.fires.append(Fire(gesture, consumes: f.fingers.map(\.id)))
         }
         return out

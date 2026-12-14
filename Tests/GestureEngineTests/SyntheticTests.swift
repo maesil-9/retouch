@@ -166,6 +166,15 @@ struct AgentGestureTests {
         #expect(run(frames(four)).fired == [GestureIDs.fourHold])
     }
 
+    @Test func threeFingerHoldTakesLongerThanFour() {
+        // 세 손가락은 0.8초, 네 손가락은 0.5초를 눌러야 한다. 0.6초 누르면 네 손가락만 나온다
+        let three = [50, 70, 90].enumerated().map { i, x in Finger(id: Int32(i + 1), down: 0.1, up: 0.7, from: Vec2(Float(x), 50)) }
+        #expect(run(frames(three)).fired.isEmpty)
+        let four = [40, 60, 80, 100].enumerated().map { i, x in Finger(id: Int32(i + 1), down: 0.1, up: 0.7, from: Vec2(Float(x), 50)) }
+        #expect(run(frames(four)).fired == [GestureIDs.fourHold])
+        #expect(Params().pointHold == 0.8 && Params().holdMin == 0.5)
+    }
+
     @Test func threeFingerHoldNeedsStillFingers() {
         // 세 손가락 드래그나 쓸기는 지켜보기나 '이거'가 아니다
         let drag = [50, 70, 90].enumerated().map { i, x in
