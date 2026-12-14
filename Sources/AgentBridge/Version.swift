@@ -10,7 +10,7 @@ public enum RetouchVersion {
             }
             return v
         }
-        return "1.0.3-dev"
+        return "1.0.4-dev"
     }
 }
 
