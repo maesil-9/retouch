@@ -10,7 +10,7 @@ public struct Params: Sendable, Equatable, Codable {
     /// 네 손가락 길게 누르기 (지켜보기)
     public var holdMin: Double = 0.500
     /// 세 손가락 길게 누르기 (이거). 세 손가락을 잠깐 얹는 일이 잦아 네 손가락보다 길게 둔다
-    public var pointHold: Double = 0.800
+    public var pointHold: Double = 1.200
     public var palmCover: Double = 0.300
     public var edgeZone: Float = 12
     public var gateHold: Double = 0.060

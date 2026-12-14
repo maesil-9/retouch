@@ -158,7 +158,7 @@ struct TrackpadTests {
 
 struct AgentGestureTests {
     @Test func threeAndFourFingerHold() {
-        let three = [50, 70, 90].enumerated().map { i, x in Finger(id: Int32(i + 1), down: 0.1, up: 1.0, from: Vec2(Float(x), 50)) }
+        let three = [50, 70, 90].enumerated().map { i, x in Finger(id: Int32(i + 1), down: 0.1, up: 1.5, from: Vec2(Float(x), 50)) }
         let r = run(frames(three))
         #expect(r.fired == [GestureIDs.threeHold])
         #expect(r.hints.contains { $0.holdClicks })
@@ -167,12 +167,12 @@ struct AgentGestureTests {
     }
 
     @Test func threeFingerHoldTakesLongerThanFour() {
-        // 세 손가락은 0.8초, 네 손가락은 0.5초를 눌러야 한다. 0.6초 누르면 네 손가락만 나온다
-        let three = [50, 70, 90].enumerated().map { i, x in Finger(id: Int32(i + 1), down: 0.1, up: 0.7, from: Vec2(Float(x), 50)) }
+        // 세 손가락은 1.2초, 네 손가락은 0.5초를 눌러야 한다. 1초 누르면 네 손가락만 나온다
+        let three = [50, 70, 90].enumerated().map { i, x in Finger(id: Int32(i + 1), down: 0.1, up: 1.1, from: Vec2(Float(x), 50)) }
         #expect(run(frames(three)).fired.isEmpty)
-        let four = [40, 60, 80, 100].enumerated().map { i, x in Finger(id: Int32(i + 1), down: 0.1, up: 0.7, from: Vec2(Float(x), 50)) }
+        let four = [40, 60, 80, 100].enumerated().map { i, x in Finger(id: Int32(i + 1), down: 0.1, up: 1.1, from: Vec2(Float(x), 50)) }
         #expect(run(frames(four)).fired == [GestureIDs.fourHold])
-        #expect(Params().pointHold == 0.8 && Params().holdMin == 0.5)
+        #expect(Params().pointHold == 1.2 && Params().holdMin == 0.5)
     }
 
     @Test func threeFingerHoldNeedsStillFingers() {

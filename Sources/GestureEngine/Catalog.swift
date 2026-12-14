@@ -140,7 +140,7 @@ public enum GestureCatalog {
         .init(GestureIDs.palm, .agent, "멈춰", "손바닥 전체로 트랙패드를 덮기", "agent.freeze"),
         .init(GestureIDs.check, .agent, "계속, 승인", "그리기 자세로 체크 표시", "agent.resume"),
         .init(GestureIDs.cross, .agent, "거부", "X 그리기", "agent.deny"),
-        .init(GestureIDs.threeHold, .agent, "이거", "커서를 대상 위에 두고 세 손가락으로 0.8초 누르기", "agent.point"),
+        .init(GestureIDs.threeHold, .agent, "이거", "커서를 대상 위에 두고 세 손가락으로 1.2초 누르기", "agent.point"),
         .init(GestureIDs.question, .agent, "물어보기", "물음표 그리기", "agent.ask"),
         .init(GestureIDs.fourHold, .agent, "지켜보기", "네 손가락으로 0.5초 누르기", "agent.watch"),
         .init(GestureIDs.rect, .agent, "울타리 (실험)", "커서를 창 위에 두고 사각형 그리기", "agent.fence", enabled: false,
