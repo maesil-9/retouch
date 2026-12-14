@@ -74,11 +74,11 @@ struct AppsPane: View {
     private func summary(_ b: String) -> String {
         guard let s = state.config.apps[b] else { return "" }
         var parts: [String] = []
-        if s.disabled.contains("*") { parts.append("모두 끔") }
+        if s.disabled.contains("*") { parts.append(String(localized: "모두 끔")) }
         let off = s.disabled.filter { $0 != "*" }.count
-        if off > 0 { parts.append("\(off)개 끔") }
-        if !s.overrides.isEmpty { parts.append("\(s.overrides.count)개 바꿈") }
-        return parts.isEmpty ? "설정 없음" : parts.joined(separator: ", ")
+        if off > 0 { parts.append(String(localized: "\(off)개 끔")) }
+        if !s.overrides.isEmpty { parts.append(String(localized: "\(s.overrides.count)개 바꿈")) }
+        return parts.isEmpty ? String(localized: "설정 없음") : parts.joined(separator: ", ")
     }
 }
 
@@ -143,7 +143,7 @@ struct AppDetail: View {
                     HStack {
                         gestureLabel(id)
                         Spacer()
-                        Text("기본: \(state.config.action(for: id)?.summary ?? "없음")")
+                        Text("기본: \(state.config.action(for: id)?.summary ?? String(localized: "없음"))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button {
@@ -180,7 +180,7 @@ struct AppDetail: View {
             GestureIcon(raw: id.raw, tint: info?.family.tint ?? .gray)
             VStack(alignment: .leading, spacing: 1) {
                 Text(info?.name ?? id.raw)
-                Text(info?.family.title ?? "알 수 없는 제스처").font(.caption).foregroundStyle(.secondary)
+                Text(info?.family.title ?? String(localized: "알 수 없는 제스처")).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -188,7 +188,7 @@ struct AppDetail: View {
 
 /// 고전 제스처를 장치별 하위 메뉴로 고르기
 struct GesturePickerMenu: View {
-    var title: String
+    var title: LocalizedStringKey
     var excluded: Set<GestureID>
     var pick: (GestureID) -> Void
 

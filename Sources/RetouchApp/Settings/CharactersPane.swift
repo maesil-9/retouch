@@ -111,7 +111,7 @@ struct CharCell: View {
         VStack(spacing: 2) {
             Text(CharGlyph.glyph(info.id))
                 .font(.system(size: 20, weight: .semibold, design: .rounded))
-            Text(enabled ? (action?.summary ?? "없음") : "꺼짐")
+            Text(enabled ? (action?.summary ?? String(localized: "없음")) : String(localized: "꺼짐"))
                 .font(.system(size: 9))
                 .lineLimit(1)
                 .truncationMode(.tail)

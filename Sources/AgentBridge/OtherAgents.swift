@@ -39,10 +39,10 @@ public enum OtherAgents {
     /// 연결한 뒤 사람이 그 에이전트에서 할 일
     public static func afterConnectNote(_ agent: AgentKind) -> String {
         switch agent {
-        case .codex: "Codex를 다시 시작한 뒤 /hooks에서 Retouch 훅을 신뢰하도록 허용하세요. 허용하기 전에는 훅이 돌지 않습니다."
-        case .cursor: "Cursor를 다시 시작하세요."
-        case .antigravity: "Antigravity CLI를 다시 시작하세요."
-        case .claude: "Claude Code를 다시 시작하세요."
+        case .codex: String(localized: "Codex를 다시 시작한 뒤 /hooks에서 Retouch 훅을 신뢰하도록 허용하세요. 허용하기 전에는 훅이 돌지 않습니다.")
+        case .cursor: String(localized: "Cursor를 다시 시작하세요.")
+        case .antigravity: String(localized: "Antigravity CLI를 다시 시작하세요.")
+        case .claude: String(localized: "Claude Code를 다시 시작하세요.")
         }
     }
 
@@ -196,12 +196,12 @@ public enum OtherAgents {
     static func installJSONMCP(url: URL, entry: JSONValue) throws {
         var file = try SettingsFile.load(url, newFilePermissions: 0o600)
         guard case .object = file.value else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: "최상위가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: String(localized: "최상위가 객체가 아닙니다"))
         }
         var root = file.value
         var servers = root["mcpServers"] ?? .object([])
         guard case .object = servers else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: "mcpServers가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: String(localized: "mcpServers가 객체가 아닙니다"))
         }
         if let existing = servers[ClaudeIntegration.mcpServerName] {
             if existing == entry { return }
@@ -221,12 +221,12 @@ public enum OtherAgents {
     static func installCursorHooks(url: URL, cliPath: String) throws {
         var file = try SettingsFile.load(url)
         guard case .object = file.value else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: "최상위가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: String(localized: "최상위가 객체가 아닙니다"))
         }
         var root = file.value
         var hooks = root["hooks"] ?? .object([])
         guard case .object = hooks else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: "hooks가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: String(localized: "hooks가 객체가 아닙니다"))
         }
         var changed = false
         if root["version"] == nil {
@@ -236,7 +236,7 @@ public enum OtherAgents {
         for (key, event) in cursorEvents {
             let arr = hooks[key] ?? .array([])
             guard let entries = arr.elements else {
-                throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: "hooks.\(key)가 배열이 아닙니다")
+                throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: String(localized: "hooks.\(key)가 배열이 아닙니다"))
             }
             let want = JSONValue.object([JSONMember("command",
                                                     .string(ClaudeIntegration.hookCommand(cliPath: cliPath, event: event, agent: .cursor)))])
@@ -277,12 +277,12 @@ public enum OtherAgents {
     static func installAntigravityHooks(url: URL, cliPath: String) throws {
         var file = try SettingsFile.load(url)
         guard case .object = file.value else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: "최상위가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: String(localized: "최상위가 객체가 아닙니다"))
         }
         var root = file.value
         var group = root[antigravityGroup] ?? .object([])
         guard case .object = group else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: "\(antigravityGroup)가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: String(localized: "\(antigravityGroup)가 객체가 아닙니다"))
         }
         // 같은 이름의 묶음에 남의 훅이 있으면 건드리지 않는다
         for m in group.members ?? [] {
@@ -291,7 +291,7 @@ public enum OtherAgents {
                 for e in g["hooks"]?.elements ?? [] {
                     if let c = e["command"]?.stringValue, !ClaudeIntegration.isRetouchHookCommand(c) {
                         throw ClaudeIntegrationError.unexpectedStructure(path: url.path,
-                                                                         detail: "\(antigravityGroup) 묶음에 Retouch가 아닌 훅(\(c))이 있습니다")
+                                                                         detail: String(localized: "\(antigravityGroup) 묶음에 Retouch가 아닌 훅(\(c))이 있습니다"))
                     }
                 }
             }
@@ -432,7 +432,7 @@ enum CodexTOML {
         if lines.last == "" { lines.removeLast() }
         let ranges = retouchRanges(lines)
         if hasOtherForm(lines, excluding: ranges) {
-            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: "retouch MCP 서버가 [mcp_servers.retouch] 표가 아닌 꼴로 적혀 있습니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: url.path, detail: String(localized: "retouch MCP 서버가 [mcp_servers.retouch] 표가 아닌 꼴로 적혀 있습니다"))
         }
         if let cmd = retouchCommand(in: file.text), !ClaudeIntegration.isRetouchExecutable(cmd) {
             throw ClaudeIntegrationError.conflictingMCPServer(path: url.path, command: cmd)
@@ -477,7 +477,7 @@ struct TextFile {
             throw ClaudeIntegrationError.io(path: url.path, detail: error.localizedDescription)
         }
         guard let text = String(data: data, encoding: .utf8) else {
-            throw ClaudeIntegrationError.io(path: url.path, detail: "UTF-8 글이 아닙니다")
+            throw ClaudeIntegrationError.io(path: url.path, detail: String(localized: "UTF-8 글이 아닙니다"))
         }
         let perms = (try? fm.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue
         return TextFile(url: url, text: text, original: data, permissions: perms)

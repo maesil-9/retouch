@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "ko",
+  "strings" : {
+    "NSAppleEventsUsageDescription" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to run AppleScript actions attached to gestures." } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "제스처에 붙인 AppleScript 동작을 실행할 때 씁니다." } }
+      }
+    },
+    "NSFaceIDUsageDescription" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to resume frozen agents with Touch ID." } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "에이전트 멈춤을 Touch ID로 풀 때 씁니다." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

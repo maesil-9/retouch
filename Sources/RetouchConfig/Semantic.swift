@@ -38,41 +38,41 @@ public enum Semantic: String, Codable, Sendable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .tabNext: "다음 탭"
-        case .tabPrevious: "이전 탭"
-        case .tabClose: "탭 닫기"
-        case .tabReopen: "닫은 탭 다시 열기"
-        case .tabNew: "새 탭"
-        case .tabSelectUnderCursor: "커서 위 탭 선택"
-        case .linkOpenInNewTab: "링크를 새 탭에서 열기 (⌘-클릭)"
-        case .pageReload: "새로고침"
-        case .appQuit: "앱 종료"
-        case .windowMinimize: "최소화"
-        case .windowZoom: "확대"
-        case .windowMoveResize: "창 이동과 크기 조절"
-        case .windowMaximize: "최대화"
-        case .windowRestore: "최대화 해제"
-        case .windowLeftHalf: "왼쪽 절반으로"
-        case .windowRightHalf: "오른쪽 절반으로"
-        case .desktopShow: "데스크톱 보기"
+        case .tabNext: String(localized: "다음 탭")
+        case .tabPrevious: String(localized: "이전 탭")
+        case .tabClose: String(localized: "탭 닫기")
+        case .tabReopen: String(localized: "닫은 탭 다시 열기")
+        case .tabNew: String(localized: "새 탭")
+        case .tabSelectUnderCursor: String(localized: "커서 위 탭 선택")
+        case .linkOpenInNewTab: String(localized: "링크를 새 탭에서 열기 (⌘-클릭)")
+        case .pageReload: String(localized: "새로고침")
+        case .appQuit: String(localized: "앱 종료")
+        case .windowMinimize: String(localized: "최소화")
+        case .windowZoom: String(localized: "확대")
+        case .windowMoveResize: String(localized: "창 이동과 크기 조절")
+        case .windowMaximize: String(localized: "최대화")
+        case .windowRestore: String(localized: "최대화 해제")
+        case .windowLeftHalf: String(localized: "왼쪽 절반으로")
+        case .windowRightHalf: String(localized: "오른쪽 절반으로")
+        case .desktopShow: String(localized: "데스크톱 보기")
         case .missionControl: "Mission Control"
-        case .spaceLeft: "왼쪽 스페이스로"
-        case .spaceRight: "오른쪽 스페이스로"
-        case .editCopy: "복사"
-        case .editPaste: "붙여넣기"
-        case .fileNew: "새로 만들기"
-        case .fileOpen: "열기"
-        case .fileSave: "저장"
-        case .launchBrowser: "기본 브라우저 실행"
-        case .launchFinder: "Finder 실행"
-        case .agentFreeze: "에이전트 멈추기"
-        case .agentResume: "계속, 승인"
-        case .agentDeny: "거부"
-        case .agentPoint: "이거 (가리킨 것 보내기)"
-        case .agentAsk: "물어보기"
-        case .agentWatch: "지켜보기"
-        case .agentFence: "울타리"
-        case .none: "없음"
+        case .spaceLeft: String(localized: "왼쪽 스페이스로")
+        case .spaceRight: String(localized: "오른쪽 스페이스로")
+        case .editCopy: String(localized: "복사")
+        case .editPaste: String(localized: "붙여넣기")
+        case .fileNew: String(localized: "새로 만들기")
+        case .fileOpen: String(localized: "열기")
+        case .fileSave: String(localized: "저장")
+        case .launchBrowser: String(localized: "기본 브라우저 실행")
+        case .launchFinder: String(localized: "Finder 실행")
+        case .agentFreeze: String(localized: "에이전트 멈추기")
+        case .agentResume: String(localized: "계속, 승인")
+        case .agentDeny: String(localized: "거부")
+        case .agentPoint: String(localized: "이거 (가리킨 것 보내기)")
+        case .agentAsk: String(localized: "물어보기")
+        case .agentWatch: String(localized: "지켜보기")
+        case .agentFence: String(localized: "울타리")
+        case .none: String(localized: "없음")
         }
     }
 

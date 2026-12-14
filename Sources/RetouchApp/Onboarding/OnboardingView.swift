@@ -14,7 +14,12 @@ struct OnboardingView: View {
     @State private var practiceStart = Date()
     @State private var practiceHit: RecentGesture?
 
-    private let titles = ["손쉬운 사용 허용", "로그인할 때 열기", "트랙패드 설정 점검", "연습해 보기"]
+    private let titles = [
+        String(localized: "손쉬운 사용 허용"),
+        String(localized: "로그인할 때 열기"),
+        String(localized: "트랙패드 설정 점검"),
+        String(localized: "연습해 보기"),
+    ]
 
     var body: some View {
         HStack(spacing: 0) {
@@ -106,12 +111,12 @@ struct OnboardingView: View {
 
     private func stepStatus(_ i: Int) -> String {
         switch i {
-        case 0: return state.axTrusted ? "허용됨" : "필요"
-        case 1: return state.openAtLogin ? "켜짐" : "꺼짐"
+        case 0: return state.axTrusted ? String(localized: "허용됨") : String(localized: "필요")
+        case 1: return state.openAtLogin ? String(localized: "켜짐") : String(localized: "꺼짐")
         case 2:
             let n = currentConflicts.count
-            return n == 0 ? "겹침 없음" : "\(n)개 겹침"
-        default: return practiceHit != nil ? "성공" : "시작"
+            return n == 0 ? String(localized: "겹침 없음") : String(localized: "\(n)개 겹침")
+        default: return practiceHit != nil ? String(localized: "성공") : String(localized: "시작")
         }
     }
 
@@ -146,7 +151,7 @@ struct OnboardingView: View {
                 StatusDot(ok: state.coreAgent == .enabled, text: state.coreAgent.text, warn: state.coreAgent == .requiresApproval)
             }
             LabeledContent("코어 연결") {
-                StatusDot(ok: state.coreReachable, text: state.coreReachable ? "연결됨" : "연결 안 됨", warn: true)
+                StatusDot(ok: state.coreReachable, text: state.coreReachable ? String(localized: "연결됨") : String(localized: "연결 안 됨"), warn: true)
             }
         }
         .padding(12)

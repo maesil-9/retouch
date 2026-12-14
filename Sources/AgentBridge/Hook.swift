@@ -4,8 +4,8 @@ import RetouchIPC
 
 /// 코어에 닿지 못했을 때 훅이 스스로 내리는 결정. 실패는 닫힌 쪽으로 간다.
 public enum HookFallback {
-    public static let frozenReason = "Retouch: 사람이 멈춤 (코어 응답 없음)"
-    public static let unreadableReason = "Retouch: 멈춤 상태를 확인할 수 없음 (코어 응답 없음)"
+    public static let frozenReason = String(localized: "Retouch: 사람이 멈춤 (코어 응답 없음)")
+    public static let unreadableReason = String(localized: "Retouch: 멈춤 상태를 확인할 수 없음 (코어 응답 없음)")
 
     public static var defaultFreezeFileURL: URL { RetouchPaths.freezeState }
 
@@ -56,8 +56,8 @@ public enum FreezeFile {
 
 /// HookReply를 에이전트별 도구 실행 전 훅의 표준 출력으로 바꾼다
 public enum HookOutput {
-    public static let defaultAllowReason = "Retouch: 사람이 트랙패드로 승인함"
-    public static let defaultDenyReason = "Retouch: 거부됨"
+    public static let defaultAllowReason = String(localized: "Retouch: 사람이 트랙패드로 승인함")
+    public static let defaultDenyReason = String(localized: "Retouch: 거부됨")
 
     /// 빈 문자열이면 아무것도 출력하지 않는다
     /// - Claude Code: allow와 deny는 hookSpecificOutput. passthrough는 출력 없음 (원래 확인 흐름)
@@ -114,9 +114,9 @@ public enum HookInputError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notJSONObject: "훅 입력이 JSON 객체가 아닙니다"
-        case .missingToolName: "훅 입력에 tool_name이 없습니다"
-        case .unexpectedReply: "코어가 예상하지 못한 답을 보냈습니다"
+        case .notJSONObject: String(localized: "훅 입력이 JSON 객체가 아닙니다")
+        case .missingToolName: String(localized: "훅 입력에 tool_name이 없습니다")
+        case .unexpectedReply: String(localized: "코어가 예상하지 못한 답을 보냈습니다")
         }
     }
 }

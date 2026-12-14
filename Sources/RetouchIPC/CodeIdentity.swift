@@ -27,9 +27,9 @@ public enum CodeIdentity {
         public var teamID: String?
         public var isApple: Bool
         public var display: String {
-            let name = identifier ?? path.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "알 수 없음"
-            if let t = teamID { return "\(name) (팀 \(t))" }
-            return isApple ? "\(name) (Apple)" : "\(name) (서명 확인 안 됨)"
+            let name = identifier ?? path.map { URL(fileURLWithPath: $0).lastPathComponent } ?? String(localized: "알 수 없음")
+            if let t = teamID { return String(localized: "\(name) (팀 \(t))") }
+            return isApple ? "\(name) (Apple)" : String(localized: "\(name) (서명 확인 안 됨)")
         }
     }
 

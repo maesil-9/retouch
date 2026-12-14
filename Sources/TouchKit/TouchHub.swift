@@ -192,10 +192,10 @@ public final class TouchHub: @unchecked Sendable {
         }
         let name: String
         switch kind {
-        case .builtinTrackpad: name = "내장 트랙패드"
+        case .builtinTrackpad: name = String(localized: "내장 트랙패드")
         case .magicTrackpad: name = "Magic Trackpad"
         case .magicMouse: name = "Magic Mouse"
-        case .otherTrackpad: name = "트랙패드"
+        case .otherTrackpad: name = String(localized: "트랙패드")
         }
         return TouchDevice(id: id, kind: kind, name: name, transport: transport, familyID: family,
                            surfaceMM: Vec2(Float(w) / 100, Float(h) / 100), mtID: mtid, entryID: entry)

@@ -35,11 +35,11 @@ final class XPCServer: NSObject, NSXPCListenerDelegate {
                 reply((try? JSONEncoder().encode(r)) ?? Data())
             }
             guard let req = try? JSONDecoder().decode(IPCRequest.self, from: request) else {
-                respond(.error("요청을 읽지 못함"))
+                respond(.error(String(localized: "요청을 읽지 못함")))
                 return
             }
             DispatchQueue.main.async { [weak self] in
-                guard let self, let core = self.core else { respond(.error("코어가 준비되지 않음")); return }
+                guard let self, let core = self.core else { respond(.error(String(localized: "코어가 준비되지 않음"))); return }
                 core.route(req, peerPID: self.peerPID, respond: respond)
             }
         }
@@ -71,7 +71,7 @@ extension Core {
         case .mcpWaitEvent: mcpWaitEvent(peerPID: peerPID, respond: respond)
         case .quit:
             guard AgentProcesses.path(of: peerPID).map({ URL(fileURLWithPath: $0).lastPathComponent }) == "RetouchApp" else {
-                respond(.error("Retouch 끄기는 메뉴 막대에서만 할 수 있습니다"))
+                respond(.error(String(localized: "Retouch 끄기는 메뉴 막대에서만 할 수 있습니다")))
                 return
             }
             requestQuit(respond)

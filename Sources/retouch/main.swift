@@ -8,7 +8,7 @@ import RetouchIPC
 
 signal(SIGPIPE, SIG_IGN)
 
-let helpText = """
+let helpText = String(localized: """
 retouch \(RetouchVersion.current): Retouch 명령줄 도구
 
 사용법: retouch <명령> [옵션]
@@ -38,7 +38,7 @@ retouch \(RetouchVersion.current): Retouch 명령줄 도구
 
 Retouch는 실수하거나 화면을 잘못 읽은 에이전트를 사람이 즉시 세우는 안전장치입니다.
 같은 사용자 계정에서 셸을 쥔 채 작정하고 우회하는 프로그램을 가두는 보안 경계는 아닙니다.
-"""
+""")
 
 func eprint(_ s: String) {
     try? FileHandle.standardError.write(contentsOf: Data((s + "\n").utf8))
@@ -135,9 +135,9 @@ func iso(_ d: Date?) -> String {
 
 func hookStateText() -> String {
     switch ClaudeIntegration.hookState() {
-    case .notInstalled: return "설치 안 됨"
-    case .installed(let c): return "사용자 설정에 있음 (\(c))"
-    case .managed(let c): return "관리형 설정에 있음 (\(c))"
+    case .notInstalled: return String(localized: "설치 안 됨")
+    case .installed(let c): return String(localized: "사용자 설정에 있음 (\(c))")
+    case .managed(let c): return String(localized: "관리형 설정에 있음 (\(c))")
     }
 }
 
@@ -149,51 +149,77 @@ func runStatus(_ args: [String]) -> Int32 {
             let enc = JSONEncoder()
             enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             enc.dateEncodingStrategy = .iso8601
-            guard let d = try? enc.encode(s) else { eprint("상태를 JSON으로 바꾸지 못했습니다"); return 1 }
+            guard let d = try? enc.encode(s) else { eprint(String(localized: "상태를 JSON으로 바꾸지 못했습니다")); return 1 }
             oprint(String(decoding: d, as: UTF8.self))
             return 0
         }
         let control: String
         switch s.control {
-        case .agent: control = "에이전트"
-        case .human: control = "사람 (넘겨받음)"
-        case .frozen: control = "멈춤"
+        case .agent: control = String(localized: "에이전트")
+        case .human: control = String(localized: "사람 (넘겨받음)")
+        case .frozen: control = String(localized: "멈춤")
         }
+        let frozenLine: String
+        if s.freeze.frozen {
+            let since = iso(s.freeze.since)
+            frozenLine = s.freeze.reason.map(FreezeState.displayReason).map { String(localized: "멈춤: 예, \(since)부터 (\($0))") }
+                ?? String(localized: "멈춤: 예, \(since)부터")
+        } else {
+            frozenLine = String(localized: "멈춤: 아니요")
+        }
+        let tap = s.eventTapActive ? String(localized: "켜짐") : String(localized: "꺼짐")
+        let classic = s.enabled ? String(localized: "켜짐") : String(localized: "꺼짐")
         var lines = [
-            "Retouch \(s.version) (코어 PID \(s.pid))",
-            "제어: \(control)",
-            "멈춤: \(s.freeze.frozen ? "예, \(iso(s.freeze.since))부터\(s.freeze.reason.map { " (\($0))" } ?? "")" : "아니요")",
-            "손쉬운 사용 권한: \(s.axTrusted ? "있음" : "없음")",
-            "이벤트 탭: \(s.eventTapActive ? "켜짐" : "꺼짐")\(s.secureInput ? " (보안 입력 켜짐)" : "")",
-            "고전 제스처: \(s.enabled ? "켜짐" : "꺼짐")\(s.pausedUntil.map { ", \(iso($0))까지 일시 정지" } ?? "")",
+            String(localized: "Retouch \(s.version) (코어 PID \(String(s.pid)))"),
+            String(localized: "제어: \(control)"),
+            frozenLine,
+            s.axTrusted ? String(localized: "손쉬운 사용 권한: 있음") : String(localized: "손쉬운 사용 권한: 없음"),
+            s.secureInput ? String(localized: "이벤트 탭: \(tap) (보안 입력 켜짐)") : String(localized: "이벤트 탭: \(tap)"),
+            s.pausedUntil.map { String(localized: "고전 제스처: \(classic), \(iso($0))까지 일시 정지") } ?? String(localized: "고전 제스처: \(classic)"),
         ]
         if !s.freeze.stoppedPIDs.isEmpty {
-            lines.append("세운 프로세스: \(s.freeze.stoppedPIDs.map(String.init).joined(separator: ", "))")
+            let pids = s.freeze.stoppedPIDs.map(String.init).joined(separator: ", ")
+            lines.append(String(localized: "세운 프로세스: \(pids)"))
         }
-        lines.append("장치: " + (s.devices.isEmpty ? "없음" : s.devices.map { "\($0.name)(\($0.alive ? "살아 있음" : "응답 없음"))" }
-            .joined(separator: ", ")))
-        lines.append("훅: \(hookStateText())\(s.hookSeen.map { ", 마지막 호출 \(iso($0))" } ?? "")")
-        lines.append("MCP: \(ClaudeIntegration.mcpInstalled() ? "등록됨" : "등록 안 됨")"
-            + (s.mcpClients.isEmpty ? "" : ", 연결: \(s.mcpClients.joined(separator: ", "))"))
-        if let a = s.pendingApproval { lines.append("승인 대기: \(a.tool) (\(a.agent)), \(iso(a.expires))까지") }
-        for g in s.grants ?? [] { lines.append("묶음 승인: \(g.what) (\(g.agent)), \(iso(g.until))까지") }
+        let devices = s.devices.isEmpty ? String(localized: "없음") : s.devices.map {
+            $0.alive ? String(localized: "\($0.name)(살아 있음)") : String(localized: "\($0.name)(응답 없음)")
+        }.joined(separator: ", ")
+        lines.append(String(localized: "장치: \(devices)"))
+        let hook = hookStateText()
+        lines.append(s.hookSeen.map { String(localized: "훅: \(hook), 마지막 호출 \(iso($0))") } ?? String(localized: "훅: \(hook)"))
+        let mcp = ClaudeIntegration.mcpInstalled() ? String(localized: "등록됨") : String(localized: "등록 안 됨")
+        if s.mcpClients.isEmpty {
+            lines.append(String(localized: "MCP: \(mcp)"))
+        } else {
+            let clients = s.mcpClients.joined(separator: ", ")
+            lines.append(String(localized: "MCP: \(mcp), 연결: \(clients)"))
+        }
+        if let a = s.pendingApproval { lines.append(String(localized: "승인 대기: \(a.tool) (\(a.agent)), \(iso(a.expires))까지")) }
+        for g in s.grants ?? [] { lines.append(String(localized: "묶음 승인: \(g.what) (\(g.agent)), \(iso(g.until))까지")) }
         for w in s.waiting ?? [] {
-            lines.append("\(w.kind == .waiting ? "사람을 기다림" : "할 일을 마침"): \(w.name) (\(iso(w.since)))\(w.message.map { " \($0)" } ?? "")")
+            let since = iso(w.since)
+            let head = w.kind == .waiting ? String(localized: "사람을 기다림: \(w.name) (\(since))") : String(localized: "할 일을 마침: \(w.name) (\(since))")
+            lines.append(head + (w.message.map { " \($0)" } ?? ""))
         }
-        if let l = s.channelListeners, !l.isEmpty { lines.append("채널을 기다리는 세션: \(l.joined(separator: ", "))") }
+        if let l = s.channelListeners, !l.isEmpty {
+            let sessions = l.joined(separator: ", ")
+            lines.append(String(localized: "채널을 기다리는 세션: \(sessions)"))
+        }
         if let act = s.activity, !act.isEmpty {
-            lines.append("최근 에이전트 활동:")
+            lines.append(String(localized: "최근 에이전트 활동:"))
             for a in act.suffix(8) { lines.append("  \(iso(a.at)) \(a.agent): \(a.text)") }
         }
         if !s.pendingSafetyChanges.isEmpty {
-            lines.append("✓ 확인을 기다리는 안전 설정: \(s.pendingSafetyChanges.joined(separator: "; "))")
+            let changes = s.pendingSafetyChanges.joined(separator: "; ")
+            lines.append(String(localized: "✓ 확인을 기다리는 안전 설정: \(changes)"))
         }
-        if let e = s.configError { lines.append("설정 오류: \(e)") }
-        if let r = s.recording { lines.append("녹화 중: \(r)") }
+        if let e = s.configError { lines.append(String(localized: "설정 오류: \(e)")) }
+        if let r = s.recording { lines.append(String(localized: "녹화 중: \(r)")) }
         oprint(lines.joined(separator: "\n"))
         return 0
     case .success(let other):
-        eprint("코어가 예상하지 못한 답을 보냈습니다: \(other)")
+        let reply = String(describing: other)
+        eprint(String(localized: "코어가 예상하지 못한 답을 보냈습니다: \(reply)"))
         return 1
     case .failure(let e):
         let frozen = FreezeFile.frozenFlag(at: HookFallback.defaultFreezeFileURL)
@@ -207,13 +233,14 @@ func runStatus(_ args: [String]) -> Int32 {
             eprint(e.localizedDescription)
             let f: String
             switch frozen {
-            case true?: f = "멈춤 (훅은 모든 도구 호출을 거부합니다)"
-            case false?: f = "멈춤 아님"
+            case true?: f = String(localized: "멈춤 (훅은 모든 도구 호출을 거부합니다)")
+            case false?: f = String(localized: "멈춤 아님")
             case nil: f = FileManager.default.fileExists(atPath: HookFallback.defaultFreezeFileURL.path)
-                ? "읽을 수 없음 (훅은 거부합니다)" : "기록 없음"
+                ? String(localized: "읽을 수 없음 (훅은 거부합니다)") : String(localized: "기록 없음")
             }
-            eprint("저장된 멈춤 상태: \(f)")
-            eprint("훅: \(hookStateText())")
+            eprint(String(localized: "저장된 멈춤 상태: \(f)"))
+            let hook = hookStateText()
+            eprint(String(localized: "훅: \(hook)"))
         }
         return 1
     }
@@ -226,12 +253,13 @@ func runFreeze(_ args: [String]) -> Int32 {
     let reason = joined.isEmpty ? "명령줄에서 멈춤" : String(joined.prefix(200))
     switch ask(.freeze(reason: reason), timeout: 5) {
     case .success(.ok):
-        oprint("멈췄습니다. 재개는 트랙패드 ✓나 Touch ID로만 할 수 있습니다.")
+        oprint(String(localized: "멈췄습니다. 재개는 트랙패드 ✓나 Touch ID로만 할 수 있습니다."))
         return 0
     case .success(.error(let m)):
-        eprint("코어가 멈추지 못했습니다: \(m)")
+        eprint(String(localized: "코어가 멈추지 못했습니다: \(m)"))
     case .success(let other):
-        eprint("코어가 예상하지 못한 답을 보냈습니다: \(other)")
+        let reply = String(describing: other)
+        eprint(String(localized: "코어가 예상하지 못한 답을 보냈습니다: \(reply)"))
     case .failure(let e):
         eprint(e.localizedDescription)
     }
@@ -239,55 +267,57 @@ func runFreeze(_ args: [String]) -> Int32 {
     do {
         try FreezeFile.markFrozen(reason: reason)
         AuditLog.shared.append(event: "freeze.cli-fallback", fields: ["reason": reason])
-        oprint("코어 대신 멈춤 상태 파일에 기록했습니다. 훅은 모든 도구 호출을 거부합니다.")
-        oprint("재개는 트랙패드 ✓나 Touch ID로만 할 수 있습니다.")
+        oprint(String(localized: "코어 대신 멈춤 상태 파일에 기록했습니다. 훅은 모든 도구 호출을 거부합니다."))
+        oprint(String(localized: "재개는 트랙패드 ✓나 Touch ID로만 할 수 있습니다."))
         return 0
     } catch {
-        eprint("멈춤 상태 파일에도 쓰지 못했습니다: \(error.localizedDescription)")
+        eprint(String(localized: "멈춤 상태 파일에도 쓰지 못했습니다: \(error.localizedDescription)"))
         return 1
     }
 }
 
 // MARK: - 설치
 
-func attempt(_ what: String, _ body: () throws -> Void) -> Int32 {
+/// failure는 실패했을 때 앞에 붙일 한 마디 ("훅 설치 실패")
+func attempt(_ failure: String, _ body: () throws -> Void) -> Int32 {
     do {
         try body()
         return 0
     } catch {
-        eprint("\(what) 실패: \(error.localizedDescription)")
+        eprint("\(failure): \(error.localizedDescription)")
         return 1
     }
 }
 
-func refuseWhileFrozen(_ what: String) -> Bool {
+/// message는 멈춤 중이라 거절할 때 보일 문장
+func refuseWhileFrozen(_ message: String) -> Bool {
     guard frozenNow() else { return false }
-    eprint("멈춤 중에는 \(what)할 수 없습니다. 트랙패드 ✓나 Touch ID로 재개한 뒤 다시 시도하세요.")
+    eprint(message)
     return true
 }
 
 func runInstallHook() -> Int32 {
     let path = ClaudeIntegration.cliPath
-    let r = attempt("훅 설치") { try ClaudeIntegration.installHook(cliPath: path) }
+    let r = attempt(String(localized: "훅 설치 실패")) { try ClaudeIntegration.installHook(cliPath: path) }
     guard r == 0 else { return r }
-    oprint("Claude Code 훅(PreToolUse, Notification, Stop)을 설치했습니다: \(ClaudeIntegration.defaultSettingsURL.path)")
-    oprint("명령: \(path) hook pre-tool-use")
-    oprint("이미 열려 있는 Claude Code 세션은 /hooks에서 확인하거나 다시 시작하세요.")
+    oprint(String(localized: "Claude Code 훅(PreToolUse, Notification, Stop)을 설치했습니다: \(ClaudeIntegration.defaultSettingsURL.path)"))
+    oprint(String(localized: "명령: \(path) hook pre-tool-use"))
+    oprint(String(localized: "이미 열려 있는 Claude Code 세션은 /hooks에서 확인하거나 다시 시작하세요."))
     if case .managed = ClaudeIntegration.hookState() {
-        oprint("관리형 설정에도 Retouch 훅이 있습니다.")
+        oprint(String(localized: "관리형 설정에도 Retouch 훅이 있습니다."))
     } else {
-        oprint("에이전트가 훅을 지우지 못하게 하려면 관리형 설정에 넣으세요: retouch print-managed-hook")
+        oprint(String(localized: "에이전트가 훅을 지우지 못하게 하려면 관리형 설정에 넣으세요: retouch print-managed-hook"))
     }
     return 0
 }
 
 func runUninstallHook() -> Int32 {
-    if refuseWhileFrozen("훅을 제거") { return 1 }
-    let r = attempt("훅 제거") { try ClaudeIntegration.uninstallHook() }
+    if refuseWhileFrozen(String(localized: "멈춤 중에는 훅을 제거할 수 없습니다. 트랙패드 ✓나 Touch ID로 재개한 뒤 다시 시도하세요.")) { return 1 }
+    let r = attempt(String(localized: "훅 제거 실패")) { try ClaudeIntegration.uninstallHook() }
     guard r == 0 else { return r }
-    oprint("사용자 설정에서 Retouch 훅을 뺐습니다.")
+    oprint(String(localized: "사용자 설정에서 Retouch 훅을 뺐습니다."))
     if case .managed = ClaudeIntegration.hookState() {
-        oprint("관리형 설정(/Library/Application Support/ClaudeCode/managed-settings.json)의 훅은 관리자가 직접 지워야 합니다.")
+        oprint(String(localized: "관리형 설정(/Library/Application Support/ClaudeCode/managed-settings.json)의 훅은 관리자가 직접 지워야 합니다."))
     }
     return 0
 }
@@ -295,61 +325,61 @@ func runUninstallHook() -> Int32 {
 func runPrintManagedHook() -> Int32 {
     oprint(ClaudeIntegration.managedSettingsSnippet())
     eprint("")
-    eprint("위 내용을 관리자 권한으로 /Library/Application Support/ClaudeCode/managed-settings.json에 넣으세요.")
-    eprint("이미 파일이 있으면 hooks.PreToolUse 배열에 항목을 더하세요. 관리형 설정은 에이전트가 고칠 수 없습니다.")
+    eprint(String(localized: "위 내용을 관리자 권한으로 /Library/Application Support/ClaudeCode/managed-settings.json에 넣으세요."))
+    eprint(String(localized: "이미 파일이 있으면 hooks.PreToolUse 배열에 항목을 더하세요. 관리형 설정은 에이전트가 고칠 수 없습니다."))
     return 0
 }
 
 func runInstallMCP() -> Int32 {
-    let r = attempt("MCP 서버 등록") { try ClaudeIntegration.installMCP() }
+    let r = attempt(String(localized: "MCP 서버 등록 실패")) { try ClaudeIntegration.installMCP() }
     guard r == 0 else { return r }
-    oprint("Claude Code에 retouch MCP 서버를 등록했습니다 (~/.claude.json, 사용자 범위).")
-    oprint("Claude Code를 다시 시작하면 /mcp에 보입니다.")
+    oprint(String(localized: "Claude Code에 retouch MCP 서버를 등록했습니다 (~/.claude.json, 사용자 범위)."))
+    oprint(String(localized: "Claude Code를 다시 시작하면 /mcp에 보입니다."))
     return 0
 }
 
 func runUninstallMCP() -> Int32 {
-    let r = attempt("MCP 서버 등록 해제") { try ClaudeIntegration.uninstallMCP() }
+    let r = attempt(String(localized: "MCP 서버 등록 해제 실패")) { try ClaudeIntegration.uninstallMCP() }
     guard r == 0 else { return r }
-    oprint("retouch MCP 서버 등록을 지웠습니다.")
+    oprint(String(localized: "retouch MCP 서버 등록을 지웠습니다."))
     return 0
 }
 
 func runUninstall(_ args: [String]) -> Int32 {
     let support = AgentPaths.support
     guard args.contains("--yes") else {
-        eprint("다음을 지웁니다:")
-        eprint("  - ~/.claude/settings.json의 Retouch 훅")
-        eprint("  - ~/.claude.json의 retouch MCP 서버")
-        eprint("  - Codex CLI, Cursor, Antigravity CLI 설정에 넣은 Retouch 훅과 MCP 서버")
+        eprint(String(localized: "다음을 지웁니다:"))
+        eprint(String(localized: "  - ~/.claude/settings.json의 Retouch 훅"))
+        eprint(String(localized: "  - ~/.claude.json의 retouch MCP 서버"))
+        eprint(String(localized: "  - Codex CLI, Cursor, Antigravity CLI 설정에 넣은 Retouch 훅과 MCP 서버"))
         eprint("  - \(support.path)")
-        eprint("정말 지우려면 retouch uninstall --yes")
+        eprint(String(localized: "정말 지우려면 retouch uninstall --yes"))
         return 64
     }
-    if refuseWhileFrozen("제거") { return 1 }
+    if refuseWhileFrozen(String(localized: "멈춤 중에는 제거할 수 없습니다. 트랙패드 ✓나 Touch ID로 재개한 뒤 다시 시도하세요.")) { return 1 }
     var status: Int32 = 0
-    if attempt("훅 제거", { try ClaudeIntegration.uninstallHook() }) == 0 {
-        oprint("훅을 뺐습니다.")
+    if attempt(String(localized: "훅 제거 실패"), { try ClaudeIntegration.uninstallHook() }) == 0 {
+        oprint(String(localized: "훅을 뺐습니다."))
     } else { status = 1 }
-    if attempt("MCP 서버 등록 해제", { try ClaudeIntegration.uninstallMCP() }) == 0 {
-        oprint("MCP 서버 등록을 지웠습니다.")
+    if attempt(String(localized: "MCP 서버 등록 해제 실패"), { try ClaudeIntegration.uninstallMCP() }) == 0 {
+        oprint(String(localized: "MCP 서버 등록을 지웠습니다."))
     } else { status = 1 }
     for agent in OtherAgents.supported where OtherAgents.status(agent).kind != .notConnected {
-        if attempt("\(agent.displayName) 연결 해제", { try OtherAgents.disconnect(agent) }) == 0 {
-            oprint("\(agent.displayName) 연결을 지웠습니다.")
+        if attempt(String(localized: "\(agent.displayName) 연결 해제 실패"), { try OtherAgents.disconnect(agent) }) == 0 {
+            oprint(String(localized: "\(agent.displayName) 연결을 지웠습니다."))
         } else { status = 1 }
     }
     if FileManager.default.fileExists(atPath: support.path) {
-        if attempt("설정 폴더 삭제", { try FileManager.default.removeItem(at: support) }) == 0 {
-            oprint("지웠습니다: \(support.path)")
+        if attempt(String(localized: "설정 폴더 삭제 실패"), { try FileManager.default.removeItem(at: support) }) == 0 {
+            oprint(String(localized: "지웠습니다: \(support.path)"))
         } else { status = 1 }
     }
     if case .managed = ClaudeIntegration.hookState() {
-        oprint("관리형 설정의 훅은 관리자가 /Library/Application Support/ClaudeCode/managed-settings.json에서 직접 지워야 합니다.")
+        oprint(String(localized: "관리형 설정의 훅은 관리자가 /Library/Application Support/ClaudeCode/managed-settings.json에서 직접 지워야 합니다."))
     }
     oprint("")
-    oprint("손쉬운 사용 권한을 지우려면: tccutil reset Accessibility local.retouch.Retouch")
-    oprint("로그인 항목과 백그라운드 코어는 Retouch 앱의 설정에서 제거됩니다. 감사 기록은 \(AgentPaths.logs.path)에 남습니다.")
+    oprint(String(localized: "손쉬운 사용 권한을 지우려면: tccutil reset Accessibility local.retouch.Retouch"))
+    oprint(String(localized: "로그인 항목과 백그라운드 코어는 Retouch 앱의 설정에서 제거됩니다. 감사 기록은 \(AgentPaths.logs.path)에 남습니다."))
     return status
 }
 
@@ -387,7 +417,7 @@ case "help", "--help", "-h":
     oprint(helpText)
     exit(0)
 default:
-    eprint("알 수 없는 명령: \(command)\n")
+    eprint(String(localized: "알 수 없는 명령: \(command)") + "\n")
     eprint(helpText)
     exit(64)
 }

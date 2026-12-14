@@ -54,7 +54,7 @@ public final class ConfigStore: @unchecked Sendable {
                 try? write(config)
                 return true
             }
-            lastError = "설정 파일을 읽을 수 없습니다"
+            lastError = String(localized: "설정 파일을 읽을 수 없습니다")
             return false
         }
         if data == lastData { return false }
@@ -72,7 +72,7 @@ public final class ConfigStore: @unchecked Sendable {
             lastError = nil
             return true
         } catch {
-            lastError = "설정 파일 오류: \(error.localizedDescription). 마지막 정상 설정을 씁니다"
+            lastError = String(localized: "설정 파일 오류: \(error.localizedDescription). 마지막 정상 설정을 씁니다")
             return false
         }
     }

@@ -39,16 +39,16 @@ public enum SystemPrefs {
         var out: [Conflict] = []
         func on(_ g: GestureID) -> Bool { config.enabled && config.devices.trackpad && config.isEnabled(g) }
         if on(GestureIDs.threeFingerTap) && threeFingerTap == 2 {
-            out.append(Conflict(gesture: GestureIDs.threeFingerTap, system: "찾아보기 및 데이터 탐지기: 세 손가락으로 탭",
-                                advice: "시스템 설정 > 트랙패드 > 찾아보기 및 데이터 탐지기를 '강제 클릭'으로 바꾸세요"))
+            out.append(Conflict(gesture: GestureIDs.threeFingerTap, system: String(localized: "찾아보기 및 데이터 탐지기: 세 손가락으로 탭"),
+                                advice: String(localized: "시스템 설정 > 트랙패드 > 찾아보기 및 데이터 탐지기를 '강제 클릭'으로 바꾸세요")))
         }
         if (on(GestureIDs.indexFixSlide2Up) || on(GestureIDs.indexFixSlide2Down)) && threeFingerVerticalSwipe == 2 {
-            out.append(Conflict(gesture: GestureIDs.indexFixSlide2Up, system: "세 손가락 쓸어올리기 (Mission Control)",
-                                advice: "검지를 올린 채 두 손가락으로 위로 밀면 Mission Control이 열립니다. 시스템 설정 > 트랙패드 > 추가 제스처에서 네 손가락으로 바꾸세요"))
+            out.append(Conflict(gesture: GestureIDs.indexFixSlide2Up, system: String(localized: "세 손가락 쓸어올리기 (Mission Control)"),
+                                advice: String(localized: "검지를 올린 채 두 손가락으로 위로 밀면 Mission Control이 열립니다. 시스템 설정 > 트랙패드 > 추가 제스처에서 네 손가락으로 바꾸세요")))
         }
         if (on(GestureIDs.indexFixMiddleSlideDown) || on(GestureIDs.threeHold)) && threeFingerDragAccessibility {
-            out.append(Conflict(gesture: GestureIDs.indexFixMiddleSlideDown, system: "손쉬운 사용의 세 손가락 드래그",
-                                advice: "세 손가락 드래그를 쓰면 창 이동과 '이거'가 잘 인식되지 않습니다"))
+            out.append(Conflict(gesture: GestureIDs.indexFixMiddleSlideDown, system: String(localized: "손쉬운 사용의 세 손가락 드래그"),
+                                advice: String(localized: "세 손가락 드래그를 쓰면 창 이동과 '이거'가 잘 인식되지 않습니다")))
         }
         return out
     }

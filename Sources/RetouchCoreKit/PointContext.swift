@@ -26,7 +26,7 @@ enum PointCapture {
                 if let n = v as? NSNumber { return n.stringValue }
                 return nil
             }
-            if role == "AXSecureTextField" || subrole == "AXSecureTextField" { value = value == nil ? nil : "(비밀번호 칸, 가림)" }
+            if role == "AXSecureTextField" || subrole == "AXSecureTextField" { value = value == nil ? nil : String(localized: "(비밀번호 칸, 가림)") }
             if let v = value, v.count > 2000 { value = String(v.prefix(2000)) + "…" }
             element = .init(role: role, label: label.map { String($0.prefix(300)) }, value: value)
             // 위로 올라가며 창 제목과 웹 페이지 주소를 찾는다

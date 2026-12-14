@@ -10,9 +10,9 @@
   · macOS 14 이상 · Apple 실리콘과 Intel
 </p>
 
-Retouch는 [jitouch](https://github.com/JitouchApp/Jitouch)를 오늘의 macOS에 맞게 처음부터 새로 만든 앱입니다. jitouch의 기본 제스처를 옮기고, Magic Trackpad를 지원합니다. 화면을 조작하는 AI 에이전트를 사람이 트랙패드로 바로 멈추고 승인하는 안전 기능도 더했습니다.
+**한국어** | [English](README.en.md)
 
-> **English.** Retouch is a multitouch gesture app for macOS 14 and later, rebuilt from scratch as a successor to jitouch. It also adds trackpad gestures for pausing and approving computer-use AI agents. The interface is in Korean for now.
+Retouch는 [jitouch](https://github.com/JitouchApp/Jitouch)를 오늘의 macOS에 맞게 처음부터 새로 만든 앱입니다. jitouch의 기본 제스처를 옮기고, Magic Trackpad를 지원합니다. 화면을 조작하는 AI 에이전트를 사람이 트랙패드로 바로 멈추고 승인하는 안전 기능도 더했습니다.
 
 <p align="center">
   <img src="docs/images/settings-trackpad.png" width="720" alt="설정의 트랙패드 화면">
@@ -114,7 +114,7 @@ Safari 전용인 빠른 탭 전환과 커서 위 탭 선택은 실험 기능이�
 
 멈추면 화면에 마지막으로 재개한 뒤 에이전트가 한 일(도구 호출, 클릭, 키 입력)을 보여 줍니다.
 
-**Claude Code와 연결.** 설정 > 에이전트에서 'Claude Code에 연결'을 누르면 Claude Code 설정에 훅과 MCP 서버를 넣습니다.
+**Claude Code와 연결.** 설정 > 에이전트의 Claude Code 줄에서 '연결'을 누르면 Claude Code 설정에 훅과 MCP 서버를 넣습니다.
 
 - 멈춤 중에는 Claude Code의 도구 호출을 막습니다.
 - 허용 목록(`Bash(npm test:*)` 같은 패턴)에 맞는 호출은 승인 패널에 뜹니다. ✓로 허용하고, X나 60초 경과로 거부합니다. 패널의 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 10분 동안 같은 요청은 다시 묻지 않습니다.

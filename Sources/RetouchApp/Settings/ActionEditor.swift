@@ -7,7 +7,7 @@ struct ActionEditor: View {
     @Binding var action: ActionSpec
     /// 앱 실행, URL, 단축어, AppleScript 허용 (문자 인식)
     var allowsSensitive = false
-    var label = "동작"
+    var label: LocalizedStringKey = "동작"
 
     enum Kind: Hashable {
         case semantic(Semantic), keys, launch, url, shortcut, appleScript, click, none
@@ -39,15 +39,15 @@ struct ActionEditor: View {
 
     static let semanticGroups: [(String, [Semantic])] = {
         let groups: [(String, [Semantic])] = [
-            ("탭과 페이지", [.tabNext, .tabPrevious, .tabClose, .tabReopen, .tabNew, .tabSelectUnderCursor, .linkOpenInNewTab, .pageReload]),
-            ("창", [.windowMinimize, .windowZoom, .windowMoveResize, .windowMaximize, .windowRestore, .windowLeftHalf, .windowRightHalf]),
-            ("시스템", [.desktopShow, .missionControl, .spaceLeft, .spaceRight]),
-            ("편집과 파일", [.editCopy, .editPaste, .fileNew, .fileOpen, .fileSave]),
-            ("앱", [.appQuit, .launchBrowser, .launchFinder]),
+            (String(localized: "탭과 페이지"), [.tabNext, .tabPrevious, .tabClose, .tabReopen, .tabNew, .tabSelectUnderCursor, .linkOpenInNewTab, .pageReload]),
+            (String(localized: "창"), [.windowMinimize, .windowZoom, .windowMoveResize, .windowMaximize, .windowRestore, .windowLeftHalf, .windowRightHalf]),
+            (String(localized: "시스템"), [.desktopShow, .missionControl, .spaceLeft, .spaceRight]),
+            (String(localized: "편집과 파일"), [.editCopy, .editPaste, .fileNew, .fileOpen, .fileSave]),
+            (String(localized: "앱"), [.appQuit, .launchBrowser, .launchFinder]),
         ]
         let listed = Set(groups.flatMap(\.1))
         let rest = Semantic.allCases.filter { !$0.isAgent && $0 != .none && !listed.contains($0) }
-        return rest.isEmpty ? groups : groups + [("기타", rest)]
+        return rest.isEmpty ? groups : groups + [(String(localized: "기타"), rest)]
     }()
 
     private var offered: Set<Kind> {
@@ -107,7 +107,7 @@ struct ActionEditor: View {
         case .keys:
             KeyComboField(combo: Binding(get: { action.keys ?? "" }, set: { action = ActionSpec(keys: $0) }))
         case .launch:
-            textDetail(prompt: "번들 id, 앱 경로, defaultBrowser 또는 finder", current: action.launch) { ActionSpec(launch: $0) }
+            textDetail(prompt: String(localized: "번들 id, 앱 경로, defaultBrowser 또는 finder"), current: action.launch) { ActionSpec(launch: $0) }
             HStack {
                 Button("앱 고르기…") {
                     if let p = AppPicker.pickAppPath() { action = ActionSpec(launch: p) }
@@ -117,11 +117,11 @@ struct ActionEditor: View {
             }
             .controlSize(.small)
         case .url:
-            textDetail(prompt: "https://…", current: action.url, validate: { URL(string: $0)?.scheme != nil ? nil : "주소 앞에 https:// 같은 스킴을 붙이세요" }) {
+            textDetail(prompt: "https://…", current: action.url, validate: { URL(string: $0)?.scheme != nil ? nil : String(localized: "주소 앞에 https:// 같은 스킴을 붙이세요") }) {
                 ActionSpec(url: $0)
             }
         case .shortcut:
-            textDetail(prompt: "단축어 앱의 단축어 이름", current: action.shortcut) { ActionSpec(shortcut: $0) }
+            textDetail(prompt: String(localized: "단축어 앱의 단축어 이름"), current: action.shortcut) { ActionSpec(shortcut: $0) }
         case .appleScript:
             scriptDetail
         case .click:

@@ -34,12 +34,12 @@ public struct ActionSpec: Codable, Sendable, Equatable, Hashable {
     public var summary: String {
         if let s = semantic { return s.name }
         if let k = keys { return KeyCombo.display(k) }
-        if let l = launch { return "실행: \(l)" }
-        if let u = url { return "열기: \(u)" }
-        if let s = shortcut { return "단축어: \(s)" }
+        if let l = launch { return String(localized: "실행: \(l)") }
+        if let u = url { return String(localized: "열기: \(u)") }
+        if let s = shortcut { return String(localized: "단축어: \(s)") }
         if appleScript != nil { return "AppleScript" }
-        if let c = click { return "클릭: \(c)" }
-        return "없음"
+        if let c = click { return String(localized: "클릭: \(c)") }
+        return String(localized: "없음")
     }
 }
 
@@ -245,9 +245,9 @@ public struct RetouchConfiguration: Codable, Sendable, Equatable {
     public func safetyChanges(from confirmed: SafetySnapshot) -> [String] {
         var out: [String] = []
         let now = safetySnapshot
-        if now.agent != confirmed.agent { out.append("에이전트 설정이 바뀌었습니다") }
+        if now.agent != confirmed.agent { out.append(String(localized: "에이전트 설정이 바뀌었습니다")) }
         for (k, a) in now.sensitiveActions where confirmed.sensitiveActions[k] != a { out.append("\(k): \(a.summary)") }
-        for k in confirmed.sensitiveActions.keys where now.sensitiveActions[k] == nil { out.append("\(k): 삭제") }
+        for k in confirmed.sensitiveActions.keys where now.sensitiveActions[k] == nil { out.append(String(localized: "\(k): 삭제")) }
         return out.sorted()
     }
 
@@ -276,8 +276,8 @@ public enum ConfigError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notAnObject: "설정 파일의 맨 위가 JSON 객체가 아닙니다"
-        case .newerVersion(let v): "더 새 버전(\(v))의 설정 파일입니다"
+        case .notAnObject: String(localized: "설정 파일의 맨 위가 JSON 객체가 아닙니다")
+        case .newerVersion(let v): String(localized: "더 새 버전(\(v))의 설정 파일입니다")
         }
     }
 }

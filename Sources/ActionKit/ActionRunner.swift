@@ -71,7 +71,7 @@ public final class ActionRunner: @unchecked Sendable {
     public func perform(_ spec: ActionSpec, _ ctx: ActionContext) -> ActionOutcome {
         if let s = spec.semantic { return perform(semantic: s, ctx) }
         if let k = spec.keys {
-            guard let combo = KeyCombo(k) else { return .failed("단축키를 읽지 못함: \(k)") }
+            guard let combo = KeyCombo(k) else { return .failed(String(localized: "단축키를 읽지 못함: \(k)")) }
             KeySender.send(combo)
             return .done(combo.display)
         }
@@ -95,21 +95,21 @@ public final class ActionRunner: @unchecked Sendable {
             MouseSender.click(at: ctx.cursor, button: .left, flags: [])
             return .done(s.name)
         case .windowZoom:
-            return windows.zoom(at: ctx.cursor) ? .done(s.name) : .failed("창을 찾지 못함")
+            return windows.zoom(at: ctx.cursor) ? .done(s.name) : .failed(String(localized: "창을 찾지 못함"))
         case .windowMinimize:
             // 커서 아래 창을 최소화한다. 창을 못 찾으면 ⌘M
             if windows.minimize(at: ctx.cursor) { return .done(s.name) }
         case .windowMaximize:
-            return windows.maximize(at: ctx.cursor) ? .done(s.name) : .failed("창을 찾지 못함")
+            return windows.maximize(at: ctx.cursor) ? .done(s.name) : .failed(String(localized: "창을 찾지 못함"))
         case .windowRestore:
-            return windows.restore(at: ctx.cursor) ? .done(s.name) : .failed("되돌릴 크기가 없음")
+            return windows.restore(at: ctx.cursor) ? .done(s.name) : .failed(String(localized: "되돌릴 크기가 없음"))
         case .windowLeftHalf, .windowRightHalf:
-            return windows.half(at: ctx.cursor, left: s == .windowLeftHalf) ? .done(s.name) : .failed("창을 찾지 못함")
+            return windows.half(at: ctx.cursor, left: s == .windowLeftHalf) ? .done(s.name) : .failed(String(localized: "창을 찾지 못함"))
         case .windowMoveResize:
             return .startMoveResize
         case .desktopShow:
             if SystemOps.dock("com.apple.showdesktop.awake") { return .done(s.name) }
-            return .failed("데스크톱 보기를 보내지 못함")
+            return .failed(String(localized: "데스크톱 보기를 보내지 못함"))
         case .missionControl:
             if SystemOps.dock("com.apple.expose.awake") { return .done(s.name) }
         case .launchBrowser:
@@ -120,7 +120,7 @@ public final class ActionRunner: @unchecked Sendable {
             break
         }
         guard let k = keys(for: s, bundleID: ctx.frontBundleID), let combo = KeyCombo(k) else {
-            return .failed("\(s.name): 보낼 키가 없음")
+            return .failed(String(localized: "\(s.name): 보낼 키가 없음"))
         }
         KeySender.send(combo)
         return .done(s.name)
@@ -131,9 +131,9 @@ public final class ActionRunner: @unchecked Sendable {
         case "middle": MouseSender.click(at: ctx.cursor, button: .center, flags: [])
         case "right": MouseSender.click(at: ctx.cursor, button: .right, flags: [])
         case "cmd": MouseSender.click(at: ctx.cursor, button: .left, flags: .maskCommand)
-        default: return .failed("알 수 없는 클릭: \(kind)")
+        default: return .failed(String(localized: "알 수 없는 클릭: \(kind)"))
         }
-        return .done("클릭")
+        return .done(String(localized: "클릭"))
     }
 }
 
@@ -221,22 +221,22 @@ public enum Launcher {
             if target.hasSuffix(".app") || target.hasPrefix("/") { url = URL(fileURLWithPath: target) }
             else { url = ws.urlForApplication(withBundleIdentifier: target) }
         }
-        guard let url else { return .failed("앱을 찾지 못함: \(target)") }
+        guard let url else { return .failed(String(localized: "앱을 찾지 못함: \(target)")) }
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
         ws.openApplication(at: url, configuration: cfg) { _, _ in }
-        return .done("실행: \(url.deletingPathExtension().lastPathComponent)")
+        return .done(String(localized: "실행: \(url.deletingPathExtension().lastPathComponent)"))
     }
 
     public static func open(url text: String) -> ActionOutcome {
-        guard let u = URL(string: text), let scheme = u.scheme, !scheme.isEmpty else { return .failed("URL이 아님: \(text)") }
+        guard let u = URL(string: text), let scheme = u.scheme, !scheme.isEmpty else { return .failed(String(localized: "URL이 아님: \(text)")) }
         NSWorkspace.shared.open(u)
-        return .done("열기: \(u.host ?? text)")
+        return .done(String(localized: "열기: \(u.host ?? text)"))
     }
 
     public static func runShortcut(_ name: String) -> ActionOutcome {
         run("/usr/bin/shortcuts", ["run", name])
-        return .done("단축어: \(name)")
+        return .done(String(localized: "단축어: \(name)"))
     }
 
     public static func runAppleScript(_ source: String) -> ActionOutcome {

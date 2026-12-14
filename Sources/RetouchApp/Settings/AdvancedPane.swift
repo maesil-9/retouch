@@ -142,9 +142,9 @@ struct AdvancedPane: View {
     }
 
     private var uninstallSummary: String {
-        var s = "로그인 항목, Claude Code 훅, MCP 등록을 지우고 코어를 멈춥니다."
-        if trashSettings { s += " 설정 폴더를 휴지통으로 옮깁니다." }
-        return s + " 제스처와 에이전트 멈춤 기능이 모두 꺼집니다."
+        trashSettings
+            ? String(localized: "로그인 항목, Claude Code 훅, MCP 등록을 지우고 코어를 멈춥니다. 설정 폴더를 휴지통으로 옮깁니다. 제스처와 에이전트 멈춤 기능이 모두 꺼집니다.")
+            : String(localized: "로그인 항목, Claude Code 훅, MCP 등록을 지우고 코어를 멈춥니다. 제스처와 에이전트 멈춤 기능이 모두 꺼집니다.")
     }
 
     private func uninstall() {
@@ -155,32 +155,32 @@ struct AdvancedPane: View {
             // 명령을 띄우거나 파일을 고치는 일이라 주 스레드 밖에서 한다
             let integration = await Task.detached { () -> [String] in
                 var log: [String] = []
-                do { try ClaudeIntegration.uninstallHook(); log.append("Claude Code 훅을 지웠습니다") } catch {
-                    log.append("훅을 지우지 못했습니다: \(error.localizedDescription)")
+                do { try ClaudeIntegration.uninstallHook(); log.append(String(localized: "Claude Code 훅을 지웠습니다")) } catch {
+                    log.append(String(localized: "훅을 지우지 못했습니다: \(error.localizedDescription)"))
                 }
-                do { try ClaudeIntegration.uninstallMCP(); log.append("MCP 등록을 지웠습니다") } catch {
-                    log.append("MCP 등록을 지우지 못했습니다: \(error.localizedDescription)")
+                do { try ClaudeIntegration.uninstallMCP(); log.append(String(localized: "MCP 등록을 지웠습니다")) } catch {
+                    log.append(String(localized: "MCP 등록을 지우지 못했습니다: \(error.localizedDescription)"))
                 }
                 return log
             }.value
             var log = integration
-            do { try LoginItems.unregisterMainApp(); log.append("메뉴 막대 앱의 로그인 항목을 지웠습니다") } catch {
-                log.append("메뉴 막대 앱의 로그인 항목을 지우지 못했습니다: \(error.localizedDescription)")
+            do { try LoginItems.unregisterMainApp(); log.append(String(localized: "메뉴 막대 앱의 로그인 항목을 지웠습니다")) } catch {
+                log.append(String(localized: "메뉴 막대 앱의 로그인 항목을 지우지 못했습니다: \(error.localizedDescription)"))
             }
-            do { try LoginItems.unregisterCore(); log.append("코어를 멈추고 등록을 지웠습니다") } catch {
-                log.append("코어 등록을 지우지 못했습니다: \(error.localizedDescription)")
+            do { try LoginItems.unregisterCore(); log.append(String(localized: "코어를 멈추고 등록을 지웠습니다")) } catch {
+                log.append(String(localized: "코어 등록을 지우지 못했습니다: \(error.localizedDescription)"))
             }
             if trash {
                 do {
                     if FileManager.default.fileExists(atPath: RetouchPaths.support.path) {
                         try FileManager.default.trashItem(at: RetouchPaths.support, resultingItemURL: nil)
                     }
-                    log.append("설정 폴더를 휴지통으로 옮겼습니다")
+                    log.append(String(localized: "설정 폴더를 휴지통으로 옮겼습니다"))
                 } catch {
-                    log.append("설정 폴더를 옮기지 못했습니다: \(error.localizedDescription)")
+                    log.append(String(localized: "설정 폴더를 옮기지 못했습니다: \(error.localizedDescription)"))
                 }
             }
-            log.append("남은 일: 손쉬운 사용 권한 지우기, Retouch.app을 휴지통으로 옮기기")
+            log.append(String(localized: "남은 일: 손쉬운 사용 권한 지우기, Retouch.app을 휴지통으로 옮기기"))
             uninstallLog = log
             uninstalling = false
             state.refreshLoginItems()
@@ -207,26 +207,26 @@ struct ParamField: Identifiable {
     }
 
     static let all: [ParamField] = [
-        .ms("fixStill", "고정 손가락으로 인정하는 최소 정지 시간", \.fixStill),
-        .mm("fixDrift", "고정 손가락이 움직여도 되는 범위", \.fixDrift),
-        .ms("tapMax", "탭으로 인정하는 최대 접촉 시간", \.tapMax),
-        .mm("tapTravel", "탭 중 허용 이동 거리", \.tapTravel),
-        .ms("doubleTapGap", "두 번 탭 사이 최대 간격", \.doubleTapGap),
-        .mm("slideMin", "밀기로 인정하는 최소 이동 거리", \.slideMin),
-        .mm("sideGap", "고정 손가락과 탭 손가락의 최소 가로 간격", \.sideGap),
-        .ms("pointHold", "세 손가락 길게 누르기로 인정하는 시간 (이거)", \.pointHold),
-        .ms("holdMin", "네 손가락 길게 누르기로 인정하는 시간 (지켜보기)", \.holdMin),
-        .ms("palmCover", "손바닥 덮기를 '멈춰'로 인정하는 시간", \.palmCover),
-        .mm("edgeZone", "손바닥으로 보고 무시하는 가장자리 폭 (기본값)", \.edgeZone),
-        .ms("gateHold", "탭 클릭을 붙잡아 둘 수 있는 최대 시간", \.gateHold),
-        .ms("pressHold", "누르기로 시작하는 제스처에서 누름을 붙잡는 최대 시간", \.pressHold),
-        .ms("together", "손가락이 함께 닿은 것으로 보는 간격", \.together),
-        .ms("liftTogether", "손가락을 함께 뗀 것으로 보는 간격", \.liftTogether),
-        .mm("drawSpread", "그리기 자세의 최소 손가락 간격", \.drawSpread),
-        .mm("drawStart", "그리기로 인정하는 최소 이동", \.drawStart),
-        .mm("palmSize", "손바닥으로 보는 접촉 크기", \.palmSize, unit: ""),
-        .mm("palmMajor", "손바닥으로 보는 접촉 장축", \.palmMajor),
-        .mm("rightEdge", "그리기에서 빼는 오른쪽 가장자리 폭", \.rightEdge),
+        .ms("fixStill", String(localized: "고정 손가락으로 인정하는 최소 정지 시간"), \.fixStill),
+        .mm("fixDrift", String(localized: "고정 손가락이 움직여도 되는 범위"), \.fixDrift),
+        .ms("tapMax", String(localized: "탭으로 인정하는 최대 접촉 시간"), \.tapMax),
+        .mm("tapTravel", String(localized: "탭 중 허용 이동 거리"), \.tapTravel),
+        .ms("doubleTapGap", String(localized: "두 번 탭 사이 최대 간격"), \.doubleTapGap),
+        .mm("slideMin", String(localized: "밀기로 인정하는 최소 이동 거리"), \.slideMin),
+        .mm("sideGap", String(localized: "고정 손가락과 탭 손가락의 최소 가로 간격"), \.sideGap),
+        .ms("pointHold", String(localized: "세 손가락 길게 누르기로 인정하는 시간 (이거)"), \.pointHold),
+        .ms("holdMin", String(localized: "네 손가락 길게 누르기로 인정하는 시간 (지켜보기)"), \.holdMin),
+        .ms("palmCover", String(localized: "손바닥 덮기를 '멈춰'로 인정하는 시간"), \.palmCover),
+        .mm("edgeZone", String(localized: "손바닥으로 보고 무시하는 가장자리 폭 (기본값)"), \.edgeZone),
+        .ms("gateHold", String(localized: "탭 클릭을 붙잡아 둘 수 있는 최대 시간"), \.gateHold),
+        .ms("pressHold", String(localized: "누르기로 시작하는 제스처에서 누름을 붙잡는 최대 시간"), \.pressHold),
+        .ms("together", String(localized: "손가락이 함께 닿은 것으로 보는 간격"), \.together),
+        .ms("liftTogether", String(localized: "손가락을 함께 뗀 것으로 보는 간격"), \.liftTogether),
+        .mm("drawSpread", String(localized: "그리기 자세의 최소 손가락 간격"), \.drawSpread),
+        .mm("drawStart", String(localized: "그리기로 인정하는 최소 이동"), \.drawStart),
+        .mm("palmSize", String(localized: "손바닥으로 보는 접촉 크기"), \.palmSize, unit: ""),
+        .mm("palmMajor", String(localized: "손바닥으로 보는 접촉 장축"), \.palmMajor),
+        .mm("rightEdge", String(localized: "그리기에서 빼는 오른쪽 가장자리 폭"), \.rightEdge),
     ]
 }
 

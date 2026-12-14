@@ -17,7 +17,7 @@ struct GestureListPane: View {
                 Toggle(family == .trackpad ? "트랙패드 제스처 켜기" : "Magic Mouse 제스처 켜기", isOn: deviceBinding)
                 if !connected.isEmpty {
                     LabeledContent("연결된 장치") {
-                        Text(connected.map { $0.name.isEmpty ? DeviceKind.title($0.kind) : $0.name }.joined(separator: ", "))
+                        Text(verbatim: connected.map { DeviceKind.displayName(kind: $0.kind, name: $0.name) }.joined(separator: ", "))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -74,7 +74,7 @@ struct GestureRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(info.name).fontWeight(.medium)
                     // 동작 이름이 제스처 이름과 같으면 두 번 쓰지 않는다
-                    let summary = state.config.action(for: info.id)?.summary ?? "없음"
+                    let summary = state.config.action(for: info.id)?.summary ?? String(localized: "없음")
                     if summary != info.name {
                         Text("→ \(summary)")
                             .font(.callout)
@@ -131,7 +131,7 @@ struct GestureDetail: View {
             let overrides = state.appOverrideSummary(info.id)
             HStack(alignment: .firstTextBaseline) {
                 Text("앱별 재정의").font(.callout)
-                Text(overrides.isEmpty ? "없음" : overrides.joined(separator: ", "))
+                Text(overrides.isEmpty ? String(localized: "없음") : overrides.joined(separator: ", "))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -175,7 +175,11 @@ struct ConflictSection: View {
                 Button("다시 점검") { TrackpadPrefs.synchronize(); token += 1 }
             }
         } header: {
-            Text(conflicts.isEmpty ? "충돌 점검" : "충돌 점검 (\(conflicts.count)개 겹침)")
+            if conflicts.isEmpty {
+                Text("충돌 점검")
+            } else {
+                Text("충돌 점검 (\(conflicts.count)개 겹침)")
+            }
         } footer: {
             Footnote("macOS 트랙패드 설정을 읽기만 하고 바꾸지는 않습니다.")
         }

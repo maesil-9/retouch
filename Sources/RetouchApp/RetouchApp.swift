@@ -59,7 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let background = CommandLine.arguments.contains("--background")
         // 코어가 Finder의 다시 열기를 받아 이 앱을 띄웠으면 설정 창을 연다 (코어는 이미 떠 있다)
         let fromCore = CommandLine.arguments.contains("--settings")
-        if fromCore { WindowManager.shared.show(.settings) }
+        // 언어를 바꾸려고 다시 시작했으면 설정 창을 다시 연다
+        let relaunched = UserDefaults.standard.bool(forKey: RelaunchFlag.key)
+        if relaunched { UserDefaults.standard.removeObject(forKey: RelaunchFlag.key) }
+        if fromCore || relaunched { WindowManager.shared.show(.settings) }
         if !background && !fromCore {
             CoreLaunch.requestStart()
             // launchd에서 내려간 코어(launchctl bootout)를 다시 올린다. 등록이 켜짐일 때만 (처음 설치는 안내 창이 등록한다)

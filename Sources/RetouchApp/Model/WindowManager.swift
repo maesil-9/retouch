@@ -12,9 +12,9 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
         var title: String {
             switch self {
-            case .settings: "Retouch 설정"
-            case .onboarding: "Retouch 시작하기"
-            case .visualizer: "터치 시각화"
+            case .settings: String(localized: "Retouch 설정")
+            case .onboarding: String(localized: "Retouch 시작하기")
+            case .visualizer: String(localized: "터치 시각화")
             }
         }
 

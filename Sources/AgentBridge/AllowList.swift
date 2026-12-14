@@ -111,36 +111,36 @@ public struct AllowList: Sendable {
     static func parse(_ raw: String) -> Result<Rule, PatternError> {
         func fail(_ m: String) -> Result<Rule, PatternError> { .failure(PatternError(message: m)) }
         let p = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if p.isEmpty { return fail("빈 패턴입니다") }
+        if p.isEmpty { return fail(String(localized: "빈 패턴입니다")) }
         if p.unicodeScalars.contains(where: { $0.properties.generalCategory == .control || $0.properties.generalCategory == .format }) {
-            return fail("패턴에 제어 문자나 보이지 않는 문자가 있습니다")
+            return fail(String(localized: "패턴에 제어 문자나 보이지 않는 문자가 있습니다"))
         }
-        if p.allSatisfy({ $0 == "*" }) { return fail("모든 도구를 허용하는 패턴(*)은 쓸 수 없습니다") }
+        if p.allSatisfy({ $0 == "*" }) { return fail(String(localized: "모든 도구를 허용하는 패턴(*)은 쓸 수 없습니다")) }
 
         let name: String
         var spec: String?
         if let open = p.firstIndex(of: "(") {
-            guard p.hasSuffix(")"), p.index(before: p.endIndex) > open else { return fail("괄호가 닫히지 않았습니다: \(p)") }
+            guard p.hasSuffix(")"), p.index(before: p.endIndex) > open else { return fail(String(localized: "괄호가 닫히지 않았습니다: \(p)")) }
             name = String(p[..<open])
             spec = String(p[p.index(after: open)..<p.index(before: p.endIndex)])
         } else {
-            guard !p.contains(")") else { return fail("괄호 짝이 맞지 않습니다: \(p)") }
+            guard !p.contains(")") else { return fail(String(localized: "괄호 짝이 맞지 않습니다: \(p)")) }
             name = p
         }
         let nameChars = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.*")
         guard !name.isEmpty, name.allSatisfy({ nameChars.contains($0) }) else {
-            return fail("도구 이름이 올바르지 않습니다: \(name.isEmpty ? p : name)")
+            return fail(String(localized: "도구 이름이 올바르지 않습니다: \(name.isEmpty ? p : name)"))
         }
         if name.lowercased().contains("computer") {
-            return fail("컴퓨터 유즈 도구(\(name))는 제스처 승인 목록에 넣을 수 없습니다")
+            return fail(String(localized: "컴퓨터 유즈 도구(\(name))는 제스처 승인 목록에 넣을 수 없습니다"))
         }
 
         // MCP 도구
         if name == "mcp" || name.hasPrefix("mcp_") {
-            guard spec == nil else { return fail("MCP 도구 패턴에는 괄호를 쓰지 않습니다: \(p)") }
+            guard spec == nil else { return fail(String(localized: "MCP 도구 패턴에는 괄호를 쓰지 않습니다: \(p)")) }
             guard name.hasPrefix("mcp__") else {
-                if name.contains("*") { return fail("모든 MCP 서버를 허용하는 패턴(mcp__*)은 쓸 수 없습니다") }
-                return fail("MCP 도구 이름은 mcp__서버__도구 꼴이어야 합니다: \(name)")
+                if name.contains("*") { return fail(String(localized: "모든 MCP 서버를 허용하는 패턴(mcp__*)은 쓸 수 없습니다")) }
+                return fail(String(localized: "MCP 도구 이름은 mcp__서버__도구 꼴이어야 합니다: \(name)"))
             }
             let rest = String(name.dropFirst(5))
             let server: String
@@ -152,44 +152,44 @@ public struct AllowList: Sendable {
                 server = rest
                 tool = nil
             }
-            if server.isEmpty || server.contains("*") { return fail("모든 MCP 서버를 허용하는 패턴(mcp__*)은 쓸 수 없습니다") }
+            if server.isEmpty || server.contains("*") { return fail(String(localized: "모든 MCP 서버를 허용하는 패턴(mcp__*)은 쓸 수 없습니다")) }
             switch tool {
             case nil, "*": return .success(.mcpServer(prefix: "mcp__\(server)__"))
-            case "": return fail("MCP 도구 이름이 비어 있습니다: \(name)")
+            case "": return fail(String(localized: "MCP 도구 이름이 비어 있습니다: \(name)"))
             case let t?:
-                guard !t.contains("*") else { return fail("MCP 도구 이름에는 끝의 __*만 쓸 수 있습니다: \(name)") }
+                guard !t.contains("*") else { return fail(String(localized: "MCP 도구 이름에는 끝의 __*만 쓸 수 있습니다: \(name)")) }
                 return .success(.tool(name))
             }
         }
 
-        if name.contains("*") { return fail("도구 이름에 *를 쓸 수 없습니다: \(name)") }
+        if name.contains("*") { return fail(String(localized: "도구 이름에 *를 쓸 수 없습니다: \(name)")) }
 
         if name == "Bash" {
-            let whole = "Bash 전체를 허용할 수는 없습니다. Bash(npm test:*)처럼 명령을 적으세요"
+            let whole = String(localized: "Bash 전체를 허용할 수는 없습니다. Bash(npm test:*)처럼 명령을 적으세요")
             guard let rawSpec = spec else { return fail(whole) }
             let s = rawSpec.trimmingCharacters(in: .whitespaces)
             if s.hasSuffix(":*") {
                 let prefix = String(s.dropLast(2)).trimmingCharacters(in: .whitespaces)
                 guard !prefix.isEmpty, prefix != "*" else { return fail(whole) }
-                guard !prefix.contains("*") else { return fail("Bash 패턴에서 *는 끝의 :*로만 쓸 수 있습니다: \(p)") }
-                guard !hasShellControl(prefix) else { return fail("앞부분 일치 패턴에는 셸 연결 기호(; & | ` $( < >)를 쓸 수 없습니다: \(p)") }
+                guard !prefix.contains("*") else { return fail(String(localized: "Bash 패턴에서 *는 끝의 :*로만 쓸 수 있습니다: \(p)")) }
+                guard !hasShellControl(prefix) else { return fail(String(localized: "앞부분 일치 패턴에는 셸 연결 기호(; & | ` $( < >)를 쓸 수 없습니다: \(p)")) }
                 // "python3:*", "bash -c:*", "env FOO=1:*"처럼 셸이나 인터프리터 뒤에 옵션만 있으면 Bash 전체와 같다
                 let words = prefix.split(whereSeparator: { $0 == " " || $0 == "\t" })
                 if let w = words.first, let last = words.last,
                    wrapperCommands.contains(String(w.split(separator: "/").last ?? w)),
                    words.count == 1 || last.hasPrefix("-") || last.contains("=") {
-                    return fail("\(prefix)로 시작하는 모든 명령은 Bash 전체와 같아서 허용할 수 없습니다. 더 구체적인 명령을 적으세요")
+                    return fail(String(localized: "\(prefix)로 시작하는 모든 명령은 Bash 전체와 같아서 허용할 수 없습니다. 더 구체적인 명령을 적으세요"))
                 }
                 return .success(.bashPrefix(prefix))
             }
             guard !s.isEmpty, !s.allSatisfy({ $0 == "*" || $0 == ":" }) else { return fail(whole) }
-            guard !s.contains("*") else { return fail("Bash 패턴에서 *는 끝의 :*로만 쓸 수 있습니다: \(p)") }
+            guard !s.contains("*") else { return fail(String(localized: "Bash 패턴에서 *는 끝의 :*로만 쓸 수 있습니다: \(p)")) }
             return .success(.bashExact(s))
         }
 
         if let pt = pathTools[name] {
             guard let s = spec?.trimmingCharacters(in: .whitespaces), !s.isEmpty else {
-                return fail("\(name) 전체를 허용할 수는 없습니다. \(name)(src/**)처럼 경로를 적으세요")
+                return fail(String(localized: "\(name) 전체를 허용할 수는 없습니다. \(name)(src/**)처럼 경로를 적으세요"))
             }
             switch PathGlob.parse(s) {
             case .success(let g): return .success(.path(tools: pt.tools, inputKey: pt.key, glob: g))
@@ -198,7 +198,7 @@ public struct AllowList: Sendable {
         }
 
         if name == "WebFetch" {
-            let usage = "WebFetch(domain:example.com) 꼴로 도메인을 적으세요"
+            let usage = String(localized: "WebFetch(domain:example.com) 꼴로 도메인을 적으세요")
             guard let s = spec?.trimmingCharacters(in: .whitespaces), s.hasPrefix("domain:") else { return fail(usage) }
             var d = String(s.dropFirst("domain:".count)).trimmingCharacters(in: .whitespaces).lowercased()
             var subOnly = false
@@ -206,13 +206,13 @@ public struct AllowList: Sendable {
             if d.hasSuffix(".") { d.removeLast() }
             let hostChars = Set("abcdefghijklmnopqrstuvwxyz0123456789.-")
             guard !d.isEmpty, d.allSatisfy({ hostChars.contains($0) }), !d.hasPrefix("."), !d.contains("..") else {
-                return fail("도메인이 올바르지 않습니다: \(p)")
+                return fail(String(localized: "도메인이 올바르지 않습니다: \(p)"))
             }
-            guard d.contains(".") || d == "localhost" else { return fail("최상위 도메인 전체는 허용할 수 없습니다: \(p)") }
+            guard d.contains(".") || d == "localhost" else { return fail(String(localized: "최상위 도메인 전체는 허용할 수 없습니다: \(p)")) }
             return .success(.domain(d, subdomainsOnly: subOnly))
         }
 
-        if spec != nil { return fail("\(name) 도구에는 인자 패턴을 쓸 수 없습니다. 도구 이름만 적으세요") }
+        if spec != nil { return fail(String(localized: "\(name) 도구에는 인자 패턴을 쓸 수 없습니다. 도구 이름만 적으세요")) }
         return .success(.tool(name))
     }
 }
@@ -240,27 +240,27 @@ struct PathGlob: Sendable, Equatable {
             anchor = .home
             rest = rest.dropFirst()
         } else if rest.hasPrefix("~") {
-            return fail("다른 사용자의 홈(~이름)은 쓸 수 없습니다")
+            return fail(String(localized: "다른 사용자의 홈(~이름)은 쓸 수 없습니다"))
         }
         var segs: [Segment] = []
         for part in rest.split(separator: "/", omittingEmptySubsequences: true) {
             if part == "." { continue }
-            if part == ".." { return fail("..는 쓸 수 없습니다") }
+            if part == ".." { return fail(String(localized: "..는 쓸 수 없습니다")) }
             if part == "**" {
                 if segs.last != .globstar { segs.append(.globstar) }
             } else if part.contains("**") {
-                return fail("**는 한 마디 전체로만 쓸 수 있습니다")
+                return fail(String(localized: "**는 한 마디 전체로만 쓸 수 있습니다"))
             } else if part.contains("*") || part.contains("?") {
                 segs.append(.wildcard(String(part)))
             } else {
                 segs.append(.literal(String(part)))
             }
         }
-        if segs.isEmpty { return fail("경로가 비어 있습니다") }
+        if segs.isEmpty { return fail(String(localized: "경로가 비어 있습니다")) }
         if anchor != .cwd {
             guard case .literal = segs[0] else {
-                return fail(anchor == .home ? "홈 폴더 전체는 허용할 수 없습니다. 첫 폴더를 적으세요"
-                    : "디스크 전체는 허용할 수 없습니다. 첫 폴더를 적으세요")
+                return fail(anchor == .home ? String(localized: "홈 폴더 전체는 허용할 수 없습니다. 첫 폴더를 적으세요")
+                    : String(localized: "디스크 전체는 허용할 수 없습니다. 첫 폴더를 적으세요"))
             }
         }
         return .success(PathGlob(anchor: anchor, segments: segs))

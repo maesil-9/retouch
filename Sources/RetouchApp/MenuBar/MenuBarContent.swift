@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import GestureEngine
 import RetouchConfig
 import RetouchIPC
 import SwiftUI
@@ -28,10 +29,10 @@ struct MenuBarLabel: View {
     private var accessibilityText: String {
         switch look {
         case .normal: "Retouch"
-        case .hollow: "Retouch 일시 정지"
-        case .frozen: "Retouch 에이전트 멈춤"
-        case .problem: "Retouch 확인 필요"
-        case .waiting: "Retouch 에이전트가 기다림"
+        case .hollow: String(localized: "Retouch 일시 정지")
+        case .frozen: String(localized: "Retouch 에이전트 멈춤")
+        case .problem: String(localized: "Retouch 확인 필요")
+        case .waiting: String(localized: "Retouch 에이전트가 기다림")
         }
     }
 
@@ -123,7 +124,7 @@ struct MenuBarContent: View {
                 Text("이벤트 탭이 꺼져 있습니다. 코어가 다시 켜는 중입니다")
             }
             ForEach(s.devices.filter { !$0.alive }) { d in
-                Text("응답 없는 장치: \(d.name)")
+                Text("응답 없는 장치: \(DeviceKind.displayName(kind: d.kind, name: d.name))")
             }
             if s.secureInput {
                 Text("보안 입력이 켜져 있어 키보드를 볼 수 없습니다")
@@ -140,67 +141,64 @@ struct MenuBarContent: View {
     }
 
     private var recentText: String {
-        guard let r = state.status?.recent else { return "최근 인식: 없음" }
-        if let app = r.app, !app.isEmpty { return "최근 인식: \(r.name) (\(app))" }
-        return "최근 인식: \(r.name)"
+        guard let r = state.status?.recent else { return String(localized: "최근 인식: 없음") }
+        if let app = r.app, !app.isEmpty { return String(localized: "최근 인식: \(r.name) (\(app))") }
+        return String(localized: "최근 인식: \(r.name)")
     }
 
     // MARK: 에이전트
 
     @ViewBuilder private var agentSection: some View {
         Section("에이전트") {
-            ForEach(state.status?.waiting ?? []) { w in
-                Text("\(w.name): \(w.kind == .waiting ? "사람을 기다림" : "할 일을 마침") (\(Fmt.relative(w.since)))")
-            }
-            if let s = state.claudeConnectedSummary {
-                Text("Claude Code: \(s)")
+            if state.isFrozen {
+                Text(frozenText)
+                if state.config.agent.touchIDResume {
+                    Button("Touch ID로 계속") { state.resumeWithTouchID() }
+                        .disabled(!state.coreReachable)
+                }
+                Text("트랙패드에 ✓를 그리면 다시 움직입니다")
             } else {
-                Button("Claude Code에 연결…") { WindowManager.shared.showSettings(.agent) }
-            }
-            if let s = state.status {
-                Text("MCP 클라이언트 \(s.mcpClients.count)개 연결")
-                if s.control == .human && !s.freeze.frozen {
+                Button(freezeTitle) { state.freezeAgents() }
+                if state.status?.control == .human {
                     Text("사람 우선: 지금은 사람이 조작 중")
                 }
             }
 
-            if state.isFrozen {
-                Text(frozenText)
-                if state.config.agent.touchIDResume {
-                    Button("계속 (Touch ID)") { state.resumeWithTouchID() }
-                        .disabled(!state.coreReachable)
-                }
-                Text("트랙패드에 ✓를 그려도 다시 움직입니다")
-            } else {
-                Button(freezeTitle) { state.freezeAgents() }
+            if let p = state.status?.pendingApproval {
+                Text("승인 대기: \(p.tool) · \(p.agent)")
+                Text("✓ 허용, X 거부 · \(Fmt.relative(p.expires)) 만료")
             }
-
+            ForEach(state.status?.waiting ?? []) { w in
+                Text(w.kind == .waiting ? "\(w.name): 사람을 기다림 (\(Fmt.relative(w.since)))"
+                                        : "\(w.name): 할 일을 마침 (\(Fmt.relative(w.since)))")
+            }
             ForEach(Array((state.status?.grants ?? []).enumerated()), id: \.offset) { _, g in
                 Text("묶음 승인: \(g.what) (\(Fmt.time(g.until))까지)")
             }
-            if let p = state.status?.pendingApproval {
-                Text("승인 대기: \(p.tool) · \(p.agent)")
-                Text("트랙패드에 ✓를 그리면 허용, ✗는 거부 (\(Fmt.relative(p.expires)) 만료)")
-            }
-
             if let changes = state.status?.pendingSafetyChanges, !changes.isEmpty {
                 Button("확인을 기다리는 설정 변경 \(changes.count)개…") { WindowManager.shared.showSettings(.agent) }
+            }
+            if !anyAgentConnected {
+                Button("에이전트 연결…") { WindowManager.shared.showSettings(.agent) }
             }
         }
     }
 
+    /// 훅으로 연결한 에이전트가 하나라도 있는지 (없으면 연결로 가는 단추를 보인다)
+    private var anyAgentConnected: Bool {
+        state.hookState != .notInstalled || state.otherAgents.values.contains { $0.kind != .notConnected }
+    }
+
     private var freezeTitle: String {
         var ways: [String] = []
-        if state.config.agent.freezeOnPalm { ways.append("손바닥") }
+        if state.config.agent.freezeOnPalm { ways.append(String(localized: "손바닥")) }
         if KeyCombo(state.config.agent.freezeShortcut) != nil { ways.append(KeyCombo.display(state.config.agent.freezeShortcut)) }
-        return ways.isEmpty ? "에이전트 멈추기" : "에이전트 멈추기 (\(ways.joined(separator: ", ")))"
+        return ways.isEmpty ? String(localized: "에이전트 멈추기") : String(localized: "에이전트 멈추기 (\(ways.joined(separator: ", ")))")
     }
 
     private var frozenText: String {
-        guard let f = state.status?.freeze else { return "에이전트 멈춤 중" }
-        var t = "에이전트 멈춤 중"
-        if let since = f.since { t += " · \(Fmt.time(since))부터" }
-        if !f.stoppedPIDs.isEmpty { t += " · 프로세스 \(f.stoppedPIDs.count)개 정지" }
-        return t
+        guard let f = state.status?.freeze, let since = f.since else { return String(localized: "에이전트 멈춤 중") }
+        if f.stoppedPIDs.isEmpty { return String(localized: "에이전트 멈춤 중 · \(Fmt.time(since))부터") }
+        return String(localized: "에이전트 멈춤 중 · \(Fmt.time(since))부터 · 프로세스 \(f.stoppedPIDs.count)개 정지")
     }
 }

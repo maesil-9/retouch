@@ -39,6 +39,31 @@ public struct FreezeState: Codable, Sendable, Equatable {
     public init(frozen: Bool = false, since: Date? = nil, reason: String? = nil, stoppedPIDs: [Int32] = []) {
         self.frozen = frozen; self.since = since; self.reason = reason; self.stoppedPIDs = stoppedPIDs
     }
+
+    /// 멈춘 이유를 화면에 보일 글로 바꾼다. 이유 값은 감사 기록과 판단(사람 우선, 메뉴, 명령줄)에 쓰므로
+    /// 한국어 그대로 오가고, 보일 때만 현지화한다. 모르는 이유(사람이 적은 글)는 그대로 둔다
+    public static func displayReason(_ reason: String) -> String {
+        if reason.hasPrefix("명령줄: ") {
+            let rest = displayReason(String(reason.dropFirst("명령줄: ".count)))
+            return String(localized: "명령줄: \(rest)")
+        }
+        if reason.hasPrefix("메뉴: ") {
+            let rest = displayReason(String(reason.dropFirst("메뉴: ".count)))
+            return String(localized: "메뉴: \(rest)")
+        }
+        switch reason {
+        case "제스처": return String(localized: "제스처")
+        case "손바닥": return String(localized: "손바닥")
+        case "멈춤 단축키": return String(localized: "멈춤 단축키")
+        case "울타리 창이 닫힘": return String(localized: "울타리 창이 닫힘")
+        case "사람 우선": return String(localized: "사람 우선")
+        case "멈춤 상태 파일": return String(localized: "멈춤 상태 파일")
+        case "명령줄에서 멈춤": return String(localized: "명령줄에서 멈춤")
+        case "메뉴에서 멈춤": return String(localized: "메뉴에서 멈춤")
+        case "메뉴에서 멈춤 (코어 없음)": return String(localized: "메뉴에서 멈춤 (코어 없음)")
+        default: return reason
+        }
+    }
 }
 
 public struct DeviceStatus: Codable, Sendable, Identifiable {

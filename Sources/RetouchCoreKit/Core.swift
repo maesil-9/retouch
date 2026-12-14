@@ -175,12 +175,13 @@ public final class Core: NSObject {
             self?.host.setContext { $0.approvalVisible = false }
         }
         approvals.onDecided = { [weak self] item, reply, how in
-            self?.audit("approval", ["decision": reply.decision.rawValue, "how": how, "tool": item.request.toolName,
+            self?.audit("approval", ["decision": reply.decision.rawValue, "how": how.audit, "tool": item.request.toolName,
                                      "agent": item.agent, "matched": item.matched, "cwd": item.request.cwd ?? "",
                                      "input": String(item.request.toolInputJSON.prefix(2000))])
             let summary = ToolSummary.summarize(toolName: item.request.toolName, inputJSON: item.request.toolInputJSON)
             self?.record((item.request.agentKind ?? .claude).displayName,
-                         summary + (reply.decision == .allow ? " · 허용 (\(how))" : " · 거부 (\(how))"))
+                         reply.decision == .allow ? String(localized: "\(summary) · 허용 (\(how.label))")
+                                                  : String(localized: "\(summary) · 거부 (\(how.label))"))
         }
 
         if !options.noXPC {
@@ -283,7 +284,7 @@ public final class Core: NSObject {
         try? JSONFile.write(confirmed, to: RetouchPaths.confirmedSafety)
         audit("safety_confirmed", ["changes": pendingSafety.joined(separator: "; ")])
         applyConfig(latest, error: store.lastError)
-        overlays.showHUD("안전 설정 변경을 적용했습니다")
+        overlays.showHUD(String(localized: "안전 설정 변경을 적용했습니다"))
     }
 
     // MARK: 제스처 처리
@@ -321,7 +322,7 @@ public final class Core: NSObject {
                 return
             }
             if g == GestureIDs.indexFixMiddleSlideDown { endMover(); return }
-            if g == GestureIDs.oneFixTapRight || g == GestureIDs.oneFixTapLeft { mover?.toggle(cursor: cursor()); showRecent("창 크기 조절 ↔ 이동", app: nil); return }
+            if g == GestureIDs.oneFixTapRight || g == GestureIDs.oneFixTapLeft { mover?.toggle(cursor: cursor()); showRecent(String(localized: "창 크기 조절 ↔ 이동"), app: nil); return }
         }
         guard classicActive, config.isEnabled(g, app: bundle) else { return }
         if g == GestureIDs.mouseTwoFingerMove {
@@ -432,19 +433,19 @@ public final class Core: NSObject {
                 if let why = approvals.approve(strokeBegan: strokeBegan, occluded: overlays.approvalOccluded()) {
                     overlays.showHUD(why)
                 } else {
-                    overlays.showHUD("승인")
+                    overlays.showHUD(String(localized: "승인"))
                 }
             } else if freezeState.frozen {
-                resume(how: "트랙패드 ✓")
+                resume(how: "트랙패드 ✓", shown: String(localized: "트랙패드 ✓"))
             } else if let until = pendingQuitUntil, until > Date() {
                 quitNow(how: "트랙패드 ✓")
             } else if !pendingSafety.isEmpty {
                 confirmSafety()
             } else {
-                overlays.showHUD("✓: 확인할 것이 없음")
+                overlays.showHUD(String(localized: "✓: 확인할 것이 없음"))
             }
         case GestureIDs.cross:
-            if approvals.visible { approvals.deny(); overlays.showHUD("거부") }
+            if approvals.visible { approvals.deny(); overlays.showHUD(String(localized: "거부")) }
         case GestureIDs.question:
             guard config.agent.safetyEnabled, config.isEnabled(g) else { return }
             ask()
@@ -463,7 +464,7 @@ public final class Core: NSObject {
         case .agentFreeze: freeze(reason: "제스처")
         case .agentResume:
             // 원시 접촉으로만 재개한다
-            if event?.fromRawTouch == true && freezeState.frozen { resume(how: "트랙패드") }
+            if event?.fromRawTouch == true && freezeState.frozen { resume(how: "트랙패드", shown: String(localized: "트랙패드")) }
         case .agentDeny: approvals.deny()
         case .agentPoint: point()
         case .agentWatch: toggleWatch()
@@ -483,7 +484,7 @@ public final class Core: NSObject {
         guard !freezeState.frozen else { return }
         if options.dryRun { note("(관찰만) 멈춤: \(reason)"); return }
         gate.setFrozen(true)
-        approvals.denyAll(reason: "Retouch: 사람이 멈춤")
+        approvals.denyAll(reason: String(localized: "Retouch: 사람이 멈춤"))
         approvals.clearGrants()
         let targets = config.agent.stopProcesses ? processes.stopTargets(extra: []) : []
         // 세우기 전에 먼저 적어 둔다. 세운 직후 코어가 죽어도 깨울 목록이 남게
@@ -496,8 +497,9 @@ public final class Core: NSObject {
         }
         refreshEngineContext()
         let since = lastResume ?? Date().addingTimeInterval(-30 * 60)
-        let title = lastResume.map { "마지막 재개(\(Overlays.clock.string(from: $0))) 뒤 에이전트가 한 일" } ?? "최근 30분 동안 에이전트가 한 일"
-        overlays.showFreeze(reason: reason, touchID: config.agent.touchIDResume,
+        let title = lastResume.map { String(localized: "마지막 재개(\(Overlays.clock.string(from: $0))) 뒤 에이전트가 한 일") }
+            ?? String(localized: "최근 30분 동안 에이전트가 한 일")
+        overlays.showFreeze(reason: FreezeState.displayReason(reason), touchID: config.agent.touchIDResume,
                             activity: activity.filter { $0.at >= since }, activityTitle: title)
         haptic()
         note("멈춤: \(reason), 세운 프로세스 \(stopped.count)개")
@@ -509,13 +511,14 @@ public final class Core: NSObject {
     private func restoreFreeze() {
         gate.setFrozen(true)
         refreshEngineContext()
-        overlays.showFreeze(reason: freezeState.reason ?? "복원", touchID: config.agent.touchIDResume)
+        overlays.showFreeze(reason: freezeState.reason.map(FreezeState.displayReason) ?? String(localized: "복원"),
+                            touchID: config.agent.touchIDResume)
         note("멈춤 복원 (\(freezeState.reason ?? ""))")
         audit("freeze_restored", ["reason": freezeState.reason ?? ""])
     }
 
-    /// 재개는 원시 접촉 ✓나 Touch ID로만 부른다
-    private func resume(how: String) {
+    /// 재개는 원시 접촉 ✓나 Touch ID로만 부른다. how는 기록에, shown은 화면에 쓴다
+    private func resume(how: String, shown: String) {
         guard freezeState.frozen else { return }
         let stopped = freezeState.stoppedPIDs
         // 세울 때는 부모부터, 깨울 때는 자식부터 (부모가 먼저 깨어나 멈춘 자식을 보지 않게)
@@ -526,7 +529,7 @@ public final class Core: NSObject {
         gate.setFrozen(false)
         refreshEngineContext()
         overlays.hideFreeze()
-        overlays.showHUD("계속 (\(how))")
+        overlays.showHUD(String(localized: "계속 (\(shown))"))
         haptic()
         note("재개: \(how)")
         audit("resume", ["how": how, "continued": stopped.map(String.init).joined(separator: ",")])
@@ -538,7 +541,7 @@ public final class Core: NSObject {
 
     func resumeWithTouchID(_ done: @escaping (IPCResponse) -> Void) {
         guard freezeState.frozen else { done(.ok); return }
-        guard config.agent.touchIDResume else { done(.error("Touch ID 재개가 꺼져 있습니다")); return }
+        guard config.agent.touchIDResume else { done(.error(String(localized: "Touch ID 재개가 꺼져 있습니다"))); return }
         let ctx = LAContext()
         ctx.localizedFallbackTitle = ""
         var err: NSError?
@@ -548,14 +551,23 @@ public final class Core: NSObject {
             // 멈춤 중에는 EventGate가 합성 키 입력을 막는다 (탭이 돌고 있을 때만 허용)
             let hasTrackpad = hub.devices.contains { $0.kind.isTrackpad }
             guard !hasTrackpad, gate.isRunning else {
-                done(.error("Touch ID를 쓸 수 없습니다. 트랙패드에 ✓를 그려 주세요"))
+                done(.error(String(localized: "Touch ID를 쓸 수 없습니다. 트랙패드에 ✓를 그려 주세요")))
                 return
             }
             policy = .deviceOwnerAuthentication
         }
-        ctx.evaluatePolicy(policy, localizedReason: "에이전트 멈춤을 풉니다") { ok, _ in
+        ctx.evaluatePolicy(policy, localizedReason: String(localized: "에이전트 멈춤을 풉니다")) { ok, _ in
             DispatchQueue.main.async {
-                if ok { self.resume(how: policy == .deviceOwnerAuthentication ? "암호" : "Touch ID"); done(.ok) } else { done(.error("Touch ID 인증이 취소되었거나 실패했습니다")) }
+                if ok {
+                    if policy == .deviceOwnerAuthentication {
+                        self.resume(how: "암호", shown: String(localized: "암호"))
+                    } else {
+                        self.resume(how: "Touch ID", shown: "Touch ID")
+                    }
+                    done(.ok)
+                } else {
+                    done(.error(String(localized: "Touch ID 인증이 취소되었거나 실패했습니다")))
+                }
             }
         }
     }
@@ -574,14 +586,17 @@ public final class Core: NSObject {
         guard input.blocked || processes.classify(input.pid) == .agent else { return }
         let name = NSRunningApplication(processIdentifier: input.pid)?.localizedName
             ?? AgentProcesses.path(of: input.pid).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "pid \(input.pid)"
-        let label = (input.kind == .click ? "클릭" : "키 입력") + (input.blocked ? " (막음)" : "")
+        let label = input.kind == .click
+            ? (input.blocked ? String(localized: "클릭 (막음)") : String(localized: "클릭"))
+            : (input.blocked ? String(localized: "키 입력 (막음)") : String(localized: "키 입력"))
         let front = NSWorkspace.shared.frontmostApplication?.localizedName.map { " · \($0)" } ?? ""
         let now = Date()
         // 잇달아 온 같은 종류의 입력은 한 줄로 센다
         if let run = inputRun, run.agent == name, run.label == label, now.timeIntervalSince(run.at) < 3,
            let last = activity.last, last.agent == name {
             inputRun = (name, label, run.count + 1, now)
-            activity[activity.count - 1] = ActivityItem(at: last.at, agent: name, text: "\(label) \(run.count + 1)번\(front)")
+            let count = run.count + 1
+            activity[activity.count - 1] = ActivityItem(at: last.at, agent: name, text: String(localized: "\(label) \(count)번") + front)
             return
         }
         inputRun = (name, label, 1, now)
@@ -600,7 +615,10 @@ public final class Core: NSObject {
         guard parent > 0 else { return }
         _ = processes.register(pid: parent, via: "훅")
         let name = n.agent.displayName
-        record(name, n.kind == .waiting ? "사람을 기다림" + (n.message.map { ": \($0)" } ?? "") : "할 일을 마침")
+        let text = n.kind == .waiting
+            ? (n.message.map { String(localized: "사람을 기다림: \($0)") } ?? String(localized: "사람을 기다림"))
+            : String(localized: "할 일을 마침")
+        record(name, text)
         switch n.kind {
         case .waiting: guard config.agentAssist.notifyWaiting else { return }
         case .done: guard config.agentAssist.notifyDone else { return }
@@ -610,7 +628,8 @@ public final class Core: NSObject {
         waitingAgents[parent] = WaitingAgent(id: parent, name: name, kind: n.kind, message: n.message, since: Date())
         guard !options.dryRun else { return }
         haptic()
-        overlays.showHUD(n.kind == .waiting ? "\(name) · 사람을 기다립니다" : "\(name) · 할 일을 마쳤습니다", duration: 2.5)
+        overlays.showHUD(n.kind == .waiting ? String(localized: "\(name) · 사람을 기다립니다") : String(localized: "\(name) · 할 일을 마쳤습니다"),
+                         duration: 2.5)
     }
 
     /// 맨 앞 앱이 이 에이전트의 조상(터미널, Claude 앱 등)인지
@@ -708,11 +727,11 @@ public final class Core: NSObject {
         guard config.agent.watchOverlay else { return }
         if overlays.watching {
             overlays.hideWatch()
-            overlays.showHUD("지켜보기 끔")
+            overlays.showHUD(String(localized: "지켜보기 끔"))
         } else {
             overlays.showWatch()
             if let last = steps.values.first { overlays.watchStep(last.0, progress: last.1) }
-            overlays.showHUD("지켜보기")
+            overlays.showHUD(String(localized: "지켜보기"))
         }
     }
 
@@ -730,7 +749,7 @@ public final class Core: NSObject {
                         self.pointed = (ctx, pid, Date().addingTimeInterval(30))
                         // 채널을 켠 Claude Code 세션이면 바로 받는다. 아니면 30초 안에 get_pointed_context로 가져간다
                         let live = self.pushChannel(ChannelMessages.point(ctx), to: pid)
-                        self.overlays.showHUD(live ? "\(name)에게 보냄" : "\(name)이(가) 30초 안에 가져갈 수 있습니다")
+                        self.overlays.showHUD(live ? String(localized: "\(name)에게 보냄") : String(localized: "\(name)이(가) 30초 안에 가져갈 수 있습니다"))
                         self.audit("point_shared", ["to": name, "app": ctx.bundleID ?? "", "url": ctx.url ?? "",
                                                     "channel": live ? "yes" : "no"])
                     })
@@ -745,11 +764,11 @@ public final class Core: NSObject {
     private func ask() {
         let ctx = PointCapture.context(at: cursor())
         if config.agentAssist.askViaChannel, let target = channelTarget() {
-            let name = mcpClients[target] ?? "에이전트"
+            let name = mcpClients[target] ?? String(localized: "에이전트")
             pointed = (ctx, target, Date().addingTimeInterval(30))
             pushChannel(ChannelMessages.ask(ctx), to: target)
             activateHost(of: target)
-            overlays.showHUD("물어보기: \(name) 세션으로 보냄")
+            overlays.showHUD(String(localized: "물어보기: \(name) 세션으로 보냄"))
             audit("ask", ["via": "channel", "to": name, "context_app": ctx.bundleID ?? ""])
             return
         }
@@ -761,9 +780,10 @@ public final class Core: NSObject {
             let cfg = NSWorkspace.OpenConfiguration()
             cfg.activates = true
             NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in }
-            overlays.showHUD("물어보기: \(url.deletingPathExtension().lastPathComponent)")
+            let app = url.deletingPathExtension().lastPathComponent
+            overlays.showHUD(String(localized: "물어보기: \(app)"))
         } else {
-            overlays.showHUD("물어보기: 에이전트 앱을 찾지 못함 (\(askBundle))")
+            overlays.showHUD(String(localized: "물어보기: 에이전트 앱을 찾지 못함 (\(askBundle))"))
         }
         audit("ask", ["app": askBundle, "context_app": ctx.bundleID ?? ""])
     }
@@ -771,7 +791,7 @@ public final class Core: NSObject {
     private func fence() {
         if gate.fence != nil {
             gate.setFence(nil)
-            overlays.showHUD("울타리 걷음")
+            overlays.showHUD(String(localized: "울타리 걷음"))
             audit("fence_off", [:])
             return
         }
@@ -785,11 +805,11 @@ public final class Core: NSObject {
             guard r.contains(at), pid != getpid() else { continue }
             let owner = w[kCGWindowOwnerName as String] as? String ?? ""
             gate.setFence(Fence(pid: pid, windowNumber: n, title: owner))
-            overlays.showHUD("울타리: \(owner) 창 안에서만")
+            overlays.showHUD(String(localized: "울타리: \(owner) 창 안에서만"))
             audit("fence_on", ["app": owner, "window": String(n)])
             return
         }
-        overlays.showHUD("울타리: 커서 아래에 창이 없음")
+        overlays.showHUD(String(localized: "울타리: 커서 아래에 창이 없음"))
     }
 
     // MARK: 창 이동 모드
@@ -797,7 +817,7 @@ public final class Core: NSObject {
     private func startMover(mode: WindowMover.Mode) {
         guard !options.dryRun, let m = WindowMover(at: cursor(), ops: runner.windows, mode: mode) else { return }
         mover = m
-        overlays.showHUD("창 이동: \(m.title)")
+        overlays.showHUD(String(localized: "창 이동: \(m.title)"))
         moverTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             guard let self, let m = self.mover else { return }
             m.update(cursor: self.cursor())
@@ -810,7 +830,7 @@ public final class Core: NSObject {
 
     private func endMover() {
         moverTimer?.invalidate(); moverTimer = nil
-        if mover != nil { overlays.showHUD("창 이동 끝") }
+        if mover != nil { overlays.showHUD(String(localized: "창 이동 끝")) }
         mover = nil
     }
 
@@ -831,8 +851,8 @@ public final class Core: NSObject {
         }
         if freezeState.frozen {
             audit("hook_denied_frozen", ["tool": req.toolName, "agent": agent])
-            record(who, summary + " · 거부 (멈춤 중)")
-            reply(HookReply(decision: .deny, reason: "Retouch: 사람이 멈춤"))
+            record(who, String(localized: "\(summary) · 거부 (멈춤 중)"))
+            reply(HookReply(decision: .deny, reason: String(localized: "Retouch: 사람이 멈춤")))
             return
         }
         guard config.agent.safetyEnabled else { record(who, summary); reply(HookReply(decision: .passthrough)); return }
@@ -845,8 +865,9 @@ public final class Core: NSObject {
         if let g = approvals.activeGrant(for: req, agentPID: parent) {
             audit("approval", ["decision": "allow", "how": "묶음 승인", "tool": req.toolName, "agent": agent, "matched": matched,
                                "cwd": req.cwd ?? "", "until": ISO8601DateFormatter().string(from: g.until)])
-            record(who, summary + " · 허용 (\(Overlays.clock.string(from: g.until))까지 묶음 승인)")
-            reply(HookReply(decision: .allow, reason: "Retouch: 사람이 \(Overlays.clock.string(from: g.until))까지 허용한 같은 요청"))
+            let until = Overlays.clock.string(from: g.until)
+            record(who, String(localized: "\(summary) · 허용 (\(until)까지 묶음 승인)"))
+            reply(HookReply(decision: .allow, reason: String(localized: "Retouch: 사람이 \(until)까지 허용한 같은 요청")))
             return
         }
         switch approvals.submit(req, agent: agent, agentPID: parent, matched: matched, reply: reply) {
@@ -862,7 +883,7 @@ public final class Core: NSObject {
     func mcpHello(name: String, parentPID: pid_t, peerPID: pid_t) {
         let parent = agentParent(peerPID: peerPID, claimed: parentPID)
         let k = processes.register(pid: parent, via: "MCP")
-        mcpClients[parent] = name.isEmpty ? (k?.signer.display ?? "에이전트") : String(name.prefix(40))
+        mcpClients[parent] = name.isEmpty ? (k?.signer.display ?? String(localized: "에이전트")) : String(name.prefix(40))
         audit("mcp_hello", ["client": name, "agent": k?.signer.display ?? ""])
     }
 
@@ -922,7 +943,7 @@ public final class Core: NSObject {
                           freeze: freezeState, devices: devices, recent: recent, hookSeen: hookSeen,
                           mcpClients: mcpClients.filter { AgentProcesses.alive($0.key) }.map(\.value).sorted(),
                           pendingApproval: approvals.summary, pendingSafetyChanges: pendingSafety, configError: store.lastError,
-                          secureInput: secureInput, recording: host.isRecording ? "녹화 중" : nil,
+                          secureInput: secureInput, recording: host.isRecording ? String(localized: "녹화 중") : nil,
                           waiting: waitingAgents.values.sorted { $0.since < $1.since }, activity: Array(activity.suffix(20)),
                           grants: grants, channelListeners: listeners)
     }
@@ -941,13 +962,13 @@ public final class Core: NSObject {
     /// 메뉴에서 Retouch 끄기. 에이전트가 메뉴를 눌러 안전 기능을 끄지 못하게, 안전 기능이 켜져 있으면 사람이 ✓로 확인한다
     func requestQuit(_ respond: (IPCResponse) -> Void) {
         if freezeState.frozen {
-            respond(.error("에이전트가 멈춰 있습니다. ✓로 재개한 뒤 끄세요"))
+            respond(.error(String(localized: "에이전트가 멈춰 있습니다. ✓로 재개한 뒤 끄세요")))
             return
         }
         // 그릴 장치가 없으면 확인할 길이 없으니 바로 끈다
         if config.agent.safetyEnabled && !options.dryRun && !knownDevices.isEmpty {
             pendingQuitUntil = Date().addingTimeInterval(30)
-            overlays.showHUD("Retouch를 끄려면 30초 안에 트랙패드에 ✓를 그리세요")
+            overlays.showHUD(String(localized: "Retouch를 끄려면 30초 안에 트랙패드에 ✓를 그리세요"))
             note("끄기: ✓를 기다림")
             respond(.quit(confirmNeeded: true))
             return

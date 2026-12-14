@@ -13,7 +13,13 @@ APP="$OUT/Retouch.app"
 
 ARCHS=()
 if [ -n "${UNIVERSAL:-}" ]; then ARCHS=(--arch arm64 --arch x86_64); fi
-swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} 2>&1 | grep -E 'error:|Build complete' | sed 's/\x1b\[[0-9;]*m//g' || true
+mkdir -p "$OUT"
+# 빌드가 실패하면 여기서 멈춘다. 예전 실행 파일로 앱을 조립하지 않게
+if ! swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} > "$OUT/build.log" 2>&1; then
+  grep -E 'error:' "$OUT/build.log" | sed 's/\x1b\[[0-9;]*m//g' | sort -u >&2
+  echo "빌드 실패: $OUT/build.log" >&2
+  exit 1
+fi
 BIN="$(swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)"
 for p in RetouchApp RetouchCore retouch; do
   [ -x "$BIN/$p" ] || { echo "빌드 결과가 없음: $p" >&2; exit 1; }
@@ -26,6 +32,10 @@ sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD/g" Resources/Info.plist
 cp Resources/local.retouch.core.plist "$APP/Contents/Library/LaunchAgents/"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 cp LICENSE NOTICE "$APP/Contents/Resources/"
+# 화면 문자열 (한국어가 원문, 영어 번역). 코어와 명령줄 도구도 같은 번들이라 이것을 함께 쓴다
+for t in Localizable InfoPlist; do
+  xcrun xcstringstool compile "Resources/$t.xcstrings" --output-directory "$APP/Contents/Resources" >/dev/null
+done
 plutil -lint "$APP/Contents/Info.plist" "$APP/Contents/Library/LaunchAgents/local.retouch.core.plist" >/dev/null
 
 if [ -z "${IDENTITY:-}" ]; then

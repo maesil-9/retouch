@@ -21,10 +21,10 @@ public enum ClaudeIntegrationError: Error, LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidJSON(let p, let d): "\(p) 파일이 올바른 JSON이 아니라서 고치지 않았습니다 (\(d))"
-        case .unexpectedStructure(let p, let d): "\(p) 파일의 구조가 예상과 달라 고치지 않았습니다: \(d)"
-        case .conflictingMCPServer(let p, let c): "\(p)에 이름이 retouch인 다른 MCP 서버(\(c))가 이미 있어 바꾸지 않았습니다"
-        case .io(let p, let d): "\(p) 파일을 읽거나 쓸 수 없습니다: \(d)"
+        case .invalidJSON(let p, let d): String(localized: "\(p) 파일이 올바른 JSON이 아니라서 고치지 않았습니다 (\(d))")
+        case .unexpectedStructure(let p, let d): String(localized: "\(p) 파일의 구조가 예상과 달라 고치지 않았습니다: \(d)")
+        case .conflictingMCPServer(let p, let c): String(localized: "\(p)에 이름이 retouch인 다른 MCP 서버(\(c))가 이미 있어 바꾸지 않았습니다")
+        case .io(let p, let d): String(localized: "\(p) 파일을 읽거나 쓸 수 없습니다: \(d)")
         }
     }
 }
@@ -113,12 +113,12 @@ public enum ClaudeIntegration {
     static func installMCP(claudeJSONURL: URL, cliPath: String) throws {
         var file = try SettingsFile.load(claudeJSONURL, newFilePermissions: 0o600)
         guard case .object = file.value else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: claudeJSONURL.path, detail: "최상위가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: claudeJSONURL.path, detail: String(localized: "최상위가 객체가 아닙니다"))
         }
         var root = file.value
         var servers = root["mcpServers"] ?? .object([])
         guard case .object = servers else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: claudeJSONURL.path, detail: "mcpServers가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: claudeJSONURL.path, detail: String(localized: "mcpServers가 객체가 아닙니다"))
         }
         let desired = mcpEntry(cliPath: cliPath)
         if let existing = servers[mcpServerName] {
@@ -193,7 +193,7 @@ public enum ClaudeIntegration {
         for spec in specs {
             let arr = hooks[spec.key] ?? .array([])
             guard let groups = arr.elements else {
-                throw ClaudeIntegrationError.unexpectedStructure(path: path, detail: "\(prefix).\(spec.key)가 배열이 아닙니다")
+                throw ClaudeIntegrationError.unexpectedStructure(path: path, detail: String(localized: "\(prefix).\(spec.key)가 배열이 아닙니다"))
             }
             let entry = hookEntry(cliPath: cliPath, event: spec.event, agent: agent, timeout: spec.timeout)
             let found = retouchHooks(in: groups)
@@ -223,12 +223,12 @@ public enum ClaudeIntegration {
     static func installGroupedHooks(fileURL: URL, specs: [HookSpec], cliPath: String, agent: AgentKind) throws {
         var file = try SettingsFile.load(fileURL)
         guard case .object = file.value else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: fileURL.path, detail: "최상위가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: fileURL.path, detail: String(localized: "최상위가 객체가 아닙니다"))
         }
         var root = file.value
         var hooks = root["hooks"] ?? .object([])
         guard case .object = hooks else {
-            throw ClaudeIntegrationError.unexpectedStructure(path: fileURL.path, detail: "hooks가 객체가 아닙니다")
+            throw ClaudeIntegrationError.unexpectedStructure(path: fileURL.path, detail: String(localized: "hooks가 객체가 아닙니다"))
         }
         guard try installGroups(&hooks, specs: specs, cliPath: cliPath, agent: agent, path: fileURL.path) else { return }
         root.set("hooks", hooks)

@@ -22,7 +22,7 @@ struct JSONMember: Equatable, Sendable {
 struct JSONParseError: Error, CustomStringConvertible {
     var offset: Int
     var message: String
-    var description: String { "\(offset)번째 바이트: \(message)" }
+    var description: String { String(localized: "\(offset)번째 바이트: \(message)") }
 }
 
 extension JSONValue {
@@ -97,7 +97,7 @@ enum JSONParser {
         p.skipWhitespace()
         let v = try p.value(depth: 0)
         p.skipWhitespace()
-        guard p.i == p.bytes.count else { throw p.fail("값 뒤에 남은 글자가 있습니다") }
+        guard p.i == p.bytes.count else { throw p.fail(String(localized: "값 뒤에 남은 글자가 있습니다")) }
         return v
     }
 
@@ -121,8 +121,8 @@ enum JSONParser {
         }
 
         mutating func value(depth: Int) throws -> JSONValue {
-            guard depth < 256 else { throw fail("너무 깊게 중첩되었습니다") }
-            guard i < bytes.count else { throw fail("값이 없습니다") }
+            guard depth < 256 else { throw fail(String(localized: "너무 깊게 중첩되었습니다")) }
+            guard i < bytes.count else { throw fail(String(localized: "값이 없습니다")) }
             switch bytes[i] {
             case UInt8(ascii: "{"): return try object(depth: depth)
             case UInt8(ascii: "["): return try array(depth: depth)
@@ -131,13 +131,13 @@ enum JSONParser {
             case UInt8(ascii: "f"): try literal("false"); return .bool(false)
             case UInt8(ascii: "n"): try literal("null"); return .null
             case UInt8(ascii: "-"), UInt8(ascii: "0")...UInt8(ascii: "9"): return .number(try number())
-            default: throw fail("알 수 없는 글자")
+            default: throw fail(String(localized: "알 수 없는 글자"))
             }
         }
 
         mutating func literal(_ word: String) throws {
             let w = Array(word.utf8)
-            guard i + w.count <= bytes.count, Array(bytes[i..<(i + w.count)]) == w else { throw fail("\(word)가 아닙니다") }
+            guard i + w.count <= bytes.count, Array(bytes[i..<(i + w.count)]) == w else { throw fail(String(localized: "\(word)가 아닙니다")) }
             i += w.count
         }
 
@@ -148,19 +148,19 @@ enum JSONParser {
             if i < bytes.count, bytes[i] == UInt8(ascii: "}") { i += 1; return .object(members) }
             while true {
                 skipWhitespace()
-                guard i < bytes.count, bytes[i] == UInt8(ascii: "\"") else { throw fail("열쇠는 문자열이어야 합니다") }
+                guard i < bytes.count, bytes[i] == UInt8(ascii: "\"") else { throw fail(String(localized: "열쇠는 문자열이어야 합니다")) }
                 let key = try string()
                 skipWhitespace()
-                guard i < bytes.count, bytes[i] == UInt8(ascii: ":") else { throw fail(": 가 없습니다") }
+                guard i < bytes.count, bytes[i] == UInt8(ascii: ":") else { throw fail(String(localized: ": 가 없습니다")) }
                 i += 1
                 skipWhitespace()
                 let v = try value(depth: depth + 1)
                 members.append(JSONMember(key, v))
                 skipWhitespace()
-                guard i < bytes.count else { throw fail("객체가 닫히지 않았습니다") }
+                guard i < bytes.count else { throw fail(String(localized: "객체가 닫히지 않았습니다")) }
                 if bytes[i] == UInt8(ascii: ",") { i += 1; continue }
                 if bytes[i] == UInt8(ascii: "}") { i += 1; return .object(members) }
-                throw fail(", 나 } 가 와야 합니다")
+                throw fail(String(localized: ", 나 } 가 와야 합니다"))
             }
         }
 
@@ -173,15 +173,15 @@ enum JSONParser {
                 skipWhitespace()
                 items.append(try value(depth: depth + 1))
                 skipWhitespace()
-                guard i < bytes.count else { throw fail("배열이 닫히지 않았습니다") }
+                guard i < bytes.count else { throw fail(String(localized: "배열이 닫히지 않았습니다")) }
                 if bytes[i] == UInt8(ascii: ",") { i += 1; continue }
                 if bytes[i] == UInt8(ascii: "]") { i += 1; return .array(items) }
-                throw fail(", 나 ] 가 와야 합니다")
+                throw fail(String(localized: ", 나 ] 가 와야 합니다"))
             }
         }
 
         mutating func hex4() throws -> UInt32 {
-            guard i + 4 <= bytes.count else { throw fail("\\u 뒤에 16진수 넷이 필요합니다") }
+            guard i + 4 <= bytes.count else { throw fail(String(localized: "\\u 뒤에 16진수 넷이 필요합니다")) }
             var v: UInt32 = 0
             for _ in 0..<4 {
                 let c = bytes[i]
@@ -190,7 +190,7 @@ enum JSONParser {
                 case UInt8(ascii: "0")...UInt8(ascii: "9"): d = UInt32(c - UInt8(ascii: "0"))
                 case UInt8(ascii: "a")...UInt8(ascii: "f"): d = UInt32(c - UInt8(ascii: "a") + 10)
                 case UInt8(ascii: "A")...UInt8(ascii: "F"): d = UInt32(c - UInt8(ascii: "A") + 10)
-                default: throw fail("16진수가 아닙니다")
+                default: throw fail(String(localized: "16진수가 아닙니다"))
                 }
                 v = v * 16 + d
                 i += 1
@@ -207,7 +207,7 @@ enum JSONParser {
                     i += 1
                     return String(decoding: buf, as: UTF8.self)
                 }
-                if c < 0x20 { throw fail("문자열 안에 제어 문자가 있습니다") }
+                if c < 0x20 { throw fail(String(localized: "문자열 안에 제어 문자가 있습니다")) }
                 if c != UInt8(ascii: "\\") { buf.append(c); i += 1; continue }
                 i += 1
                 guard i < bytes.count else { break }
@@ -244,17 +244,17 @@ enum JSONParser {
                     }
                     let scalar = Unicode.Scalar(code) ?? "\u{FFFD}"
                     buf.append(contentsOf: Array(String(Character(scalar)).utf8))
-                default: throw fail("알 수 없는 이스케이프")
+                default: throw fail(String(localized: "알 수 없는 이스케이프"))
                 }
             }
-            throw fail("문자열이 닫히지 않았습니다")
+            throw fail(String(localized: "문자열이 닫히지 않았습니다"))
         }
 
         mutating func number() throws -> String {
             let start = i
             func isDigit(_ c: UInt8) -> Bool { c >= UInt8(ascii: "0") && c <= UInt8(ascii: "9") }
             if bytes[i] == UInt8(ascii: "-") { i += 1 }
-            guard i < bytes.count, isDigit(bytes[i]) else { throw fail("숫자가 아닙니다") }
+            guard i < bytes.count, isDigit(bytes[i]) else { throw fail(String(localized: "숫자가 아닙니다")) }
             if bytes[i] == UInt8(ascii: "0") {
                 i += 1
             } else {
@@ -262,13 +262,13 @@ enum JSONParser {
             }
             if i < bytes.count, bytes[i] == UInt8(ascii: ".") {
                 i += 1
-                guard i < bytes.count, isDigit(bytes[i]) else { throw fail("소수점 뒤에 숫자가 필요합니다") }
+                guard i < bytes.count, isDigit(bytes[i]) else { throw fail(String(localized: "소수점 뒤에 숫자가 필요합니다")) }
                 while i < bytes.count, isDigit(bytes[i]) { i += 1 }
             }
             if i < bytes.count, bytes[i] == UInt8(ascii: "e") || bytes[i] == UInt8(ascii: "E") {
                 i += 1
                 if i < bytes.count, bytes[i] == UInt8(ascii: "+") || bytes[i] == UInt8(ascii: "-") { i += 1 }
-                guard i < bytes.count, isDigit(bytes[i]) else { throw fail("지수에 숫자가 필요합니다") }
+                guard i < bytes.count, isDigit(bytes[i]) else { throw fail(String(localized: "지수에 숫자가 필요합니다")) }
                 while i < bytes.count, isDigit(bytes[i]) { i += 1 }
             }
             return String(decoding: bytes[start..<i], as: UTF8.self)

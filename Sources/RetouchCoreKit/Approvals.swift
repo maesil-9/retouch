@@ -21,6 +21,34 @@ final class ApprovalQueue {
     static let timeout: TimeInterval = 60
     static let showBeforeStroke: Double = 1.0
 
+    /// 어떻게 정해졌는지. 감사 기록에는 audit을, 활동 목록에는 label을 쓴다
+    enum How: Equatable {
+        case check(grantMinutes: Int?)
+        case cross
+        case frozen
+        case timedOut
+
+        var audit: String {
+            switch self {
+            case .check(nil): "✓"
+            case .check(let m?): "✓ (\(m)분 허용)"
+            case .cross: "✗"
+            case .frozen: "멈춤"
+            case .timedOut: "시간 초과"
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .check(nil): "✓"
+            case .check(let m?): String(localized: "✓ (\(m)분 허용)")
+            case .cross: "✗"
+            case .frozen: String(localized: "멈춤")
+            case .timedOut: String(localized: "시간 초과")
+            }
+        }
+    }
+
     /// 사람이 '같은 요청은 다시 묻지 않기'를 고르고 ✓한 것. 기한 안에는 같은 에이전트의 같은 요청을 ✓ 없이 허용한다
     struct Grant {
         let key: String
@@ -45,7 +73,7 @@ final class ApprovalQueue {
     /// 패널을 띄우고 내린다 (메인 스레드)
     var onShow: ((Item) -> Void)?
     var onHide: (() -> Void)?
-    var onDecided: ((Item, HookReply, String) -> Void)?
+    var onDecided: ((Item, HookReply, How) -> Void)?
 
     var visible: Bool { current != nil }
 
@@ -74,8 +102,8 @@ final class ApprovalQueue {
     /// ✓ 처리. 그리기를 시작한 시각(MonoClock)이 패널을 띄운 뒤 1초 이상이어야 한다.
     func approve(strokeBegan: Double, occluded: Bool) -> String? {
         guard let cur = current, let shown = cur.shownAt else { return nil }
-        if occluded { return "다른 창이 승인 패널을 가리고 있어 ✓를 받지 않음" }
-        if strokeBegan - shown < Self.showBeforeStroke { return "패널이 뜬 지 1초가 안 되어 ✓를 받지 않음" }
+        if occluded { return String(localized: "다른 창이 승인 패널을 가리고 있어 ✓를 받지 않음") }
+        if strokeBegan - shown < Self.showBeforeStroke { return String(localized: "패널이 뜬 지 1초가 안 되어 ✓를 받지 않음") }
         approvals.append(Date())
         // 어느 에이전트인지 모르면(pid 0) 묶음 승인을 만들지 않는다
         if grantChosen && grantMinutes > 0 && cur.agentPID > 0 {
@@ -83,10 +111,10 @@ final class ApprovalQueue {
             grants.removeAll { $0.key == g.key && $0.agentPID == cur.agentPID }
             grants.append(Grant(key: g.key, agentPID: cur.agentPID, agent: cur.agent, what: g.what,
                                 until: Date().addingTimeInterval(Double(grantMinutes) * 60)))
-            finish(HookReply(decision: .allow, reason: "Retouch: 트랙패드 ✓로 승인 (\(grantMinutes)분 동안 같은 요청 허용)"),
-                   how: "✓ (\(grantMinutes)분 허용)")
+            finish(HookReply(decision: .allow, reason: String(localized: "Retouch: 트랙패드 ✓로 승인 (\(grantMinutes)분 동안 같은 요청 허용)")),
+                   how: .check(grantMinutes: grantMinutes))
         } else {
-            finish(HookReply(decision: .allow, reason: "Retouch: 트랙패드 ✓로 승인"), how: "✓")
+            finish(HookReply(decision: .allow, reason: String(localized: "Retouch: 트랙패드 ✓로 승인")), how: .check(grantMinutes: nil))
         }
         return nil
     }
@@ -113,7 +141,7 @@ final class ApprovalQueue {
         ToolSummary.grantKey(toolName: req.toolName, inputJSON: req.toolInputJSON, cwd: req.cwd)
     }
 
-    func deny(reason: String = "Retouch: 사람이 거부", how: String = "✗") {
+    func deny(reason: String = String(localized: "Retouch: 사람이 거부"), how: How = .cross) {
         guard current != nil else { return }
         denyCooldownUntil = Date().addingTimeInterval(5)
         finish(HookReply(decision: .deny, reason: reason), how: how)
@@ -127,7 +155,7 @@ final class ApprovalQueue {
         onHide?()
         for i in all {
             i.reply(HookReply(decision: .deny, reason: reason))
-            onDecided?(i, HookReply(decision: .deny, reason: reason), "멈춤")
+            onDecided?(i, HookReply(decision: .deny, reason: reason), .frozen)
         }
     }
 
@@ -136,7 +164,7 @@ final class ApprovalQueue {
         return ApprovalSummary(id: c.id, tool: c.request.toolName, agent: c.agent, expires: c.deadline)
     }
 
-    private func finish(_ reply: HookReply, how: String) {
+    private func finish(_ reply: HookReply, how: How) {
         guard let cur = current else { return }
         current = nil
         grantChosen = false
@@ -163,14 +191,14 @@ final class ApprovalQueue {
         let now = Date()
         if let cur = current, now >= cur.deadline {
             denyCooldownUntil = now.addingTimeInterval(2)
-            finish(HookReply(decision: .deny, reason: "Retouch: 60초 동안 응답이 없어 거부"), how: "시간 초과")
+            finish(HookReply(decision: .deny, reason: String(localized: "Retouch: 60초 동안 응답이 없어 거부")), how: .timedOut)
         }
         // 줄에서 기다리다 기한이 지난 요청
         let expired = queue.filter { now >= $0.deadline }
         queue.removeAll { now >= $0.deadline }
         for i in expired {
-            i.reply(HookReply(decision: .deny, reason: "Retouch: 60초 동안 응답이 없어 거부"))
-            onDecided?(i, HookReply(decision: .deny, reason: "시간 초과"), "시간 초과")
+            i.reply(HookReply(decision: .deny, reason: String(localized: "Retouch: 60초 동안 응답이 없어 거부")))
+            onDecided?(i, HookReply(decision: .deny, reason: "시간 초과"), .timedOut)
         }
         if current == nil && queue.isEmpty { timer?.invalidate(); timer = nil }
     }

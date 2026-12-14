@@ -4,7 +4,7 @@ import SwiftUI
 
 /// "cmd+shift+t" 형식의 단축키 입력. 엔터, 포커스 이동, '적용'으로 올바른 값만 반영하고, ⌘⇧T 꼴로 보여 준다.
 struct KeyComboField: View {
-    var title: String = "단축키"
+    var title: LocalizedStringKey = "단축키"
     @Binding var combo: String
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -71,8 +71,8 @@ struct AppLabel: View {
 /// 문자열 목록 편집 (번들 id, 도구 패턴). 직접 입력, 앱 고르기, 지우기
 struct StringListEditor: View {
     @Binding var items: [String]
-    var placeholder: String
-    var emptyText: String = "비어 있습니다"
+    var placeholder: LocalizedStringKey
+    var emptyText: LocalizedStringKey = "비어 있습니다"
     /// 앱 아이콘과 이름으로 보여 줄지
     var showsApps = false
     /// "앱 고르기…" 버튼 (번들 id를 더한다)
@@ -150,20 +150,26 @@ struct StringListEditor: View {
     }
 }
 
-/// 눈에 띄는 안내 상자
+/// 눈에 띄는 안내 상자. 문자열 리터럴은 현지화 키로, 문자열 변수는 그대로 보인다
 struct Callout: View {
     enum Kind { case info, warning, danger, success }
     var kind: Kind = .info
-    var title: String?
-    var text: String?
+    var title: Text?
+    var text: Text?
     var content: AnyView?
 
-    init(_ kind: Kind = .info, title: String? = nil, text: String? = nil) {
-        self.kind = kind; self.title = title; self.text = text; self.content = nil
+    init(_ kind: Kind = .info, title: LocalizedStringKey? = nil, text: LocalizedStringKey? = nil) {
+        self.kind = kind; self.title = title.map { Text($0) }; self.text = text.map { Text($0) }; self.content = nil
     }
 
-    init<V: View>(_ kind: Kind = .info, title: String? = nil, @ViewBuilder content: () -> V) {
-        self.kind = kind; self.title = title; self.text = nil; self.content = AnyView(content())
+    /// 본문이 코어 오류처럼 이미 만들어진 문자열일 때
+    @_disfavoredOverload
+    init(_ kind: Kind = .info, title: LocalizedStringKey? = nil, text: String?) {
+        self.kind = kind; self.title = title.map { Text($0) }; self.text = text.map { Text(verbatim: $0) }; self.content = nil
+    }
+
+    init<V: View>(_ kind: Kind = .info, title: LocalizedStringKey? = nil, @ViewBuilder content: () -> V) {
+        self.kind = kind; self.title = title.map { Text($0) }; self.text = nil; self.content = AnyView(content())
     }
 
     private var color: Color {
@@ -188,8 +194,8 @@ struct Callout: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol).foregroundStyle(color).font(.title3)
             VStack(alignment: .leading, spacing: 4) {
-                if let title { Text(title).font(.headline) }
-                if let text { Text(text).fixedSize(horizontal: false, vertical: true) }
+                if let title { title.font(.headline) }
+                if let text { text.fixedSize(horizontal: false, vertical: true) }
                 if let content { content }
             }
             Spacer(minLength: 0)
@@ -203,23 +209,30 @@ struct Callout: View {
 /// 켜짐, 꺼짐 같은 상태 표시
 struct StatusDot: View {
     var ok: Bool
-    var text: String
+    var text: Text
     var warn = false
+
+    init(ok: Bool, text: LocalizedStringKey, warn: Bool = false) { self.ok = ok; self.text = Text(text); self.warn = warn }
+
+    @_disfavoredOverload
+    init(ok: Bool, text: String, warn: Bool = false) { self.ok = ok; self.text = Text(verbatim: text); self.warn = warn }
 
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(ok ? Color.green : (warn ? Color.orange : Color.red)).frame(width: 8, height: 8)
-            Text(text).foregroundStyle(.secondary)
+            text.foregroundStyle(.secondary)
         }
     }
 }
 
 /// 설명 문단 (작고 흐리게)
 struct Footnote: View {
-    var text: String
-    init(_ text: String) { self.text = text }
+    var text: Text
+    init(_ key: LocalizedStringKey) { self.text = Text(key) }
+    @_disfavoredOverload
+    init(_ text: String) { self.text = Text(verbatim: text) }
     var body: some View {
-        Text(text)
+        text
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -289,6 +302,78 @@ struct CopyableCode: View {
                 .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
                 Button("복사") { SystemLinks.copy(text) }
             }
+        }
+    }
+}
+
+/// 작은 ⓘ 단추. 누르면 긴 설명을 팝오버로 보여 준다
+struct InfoButton: View {
+    let text: Text
+    @State private var shown = false
+
+    init(_ key: LocalizedStringKey) { text = Text(key) }
+
+    var body: some View {
+        Button { shown.toggle() } label: {
+            Image(systemName: "info.circle")
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(Text("자세히"))
+        .popover(isPresented: $shown, arrowEdge: .bottom) {
+            text
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 340, alignment: .leading)
+                .padding(16)
+        }
+    }
+}
+
+/// 구역 제목. 긴 설명은 옆의 ⓘ에 둔다
+struct InfoHeader: View {
+    let title: LocalizedStringKey
+    var info: LocalizedStringKey?
+
+    init(_ title: LocalizedStringKey, info: LocalizedStringKey? = nil) { self.title = title; self.info = info }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+            if let info { InfoButton(info) }
+        }
+    }
+}
+
+/// 상태를 나타내는 작은 알약
+struct Pill: View {
+    let text: Text
+    var color: Color
+
+    init(_ key: LocalizedStringKey, color: Color) { text = Text(key); self.color = color }
+
+    var body: some View {
+        text
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .foregroundStyle(color)
+            .background(color.opacity(0.14), in: Capsule())
+    }
+}
+
+/// 제목과 그 아래 한 줄 설명 (토글 이름 등)
+struct TitleCaption: View {
+    let title: LocalizedStringKey
+    let caption: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey, _ caption: LocalizedStringKey) { self.title = title; self.caption = caption }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

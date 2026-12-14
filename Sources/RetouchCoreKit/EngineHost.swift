@@ -100,12 +100,12 @@ final class EngineHost: @unchecked Sendable {
         }
         let h = engine.mergedHints
         var hints: [String] = []
-        if h.holdClicks { hints.append("클릭 붙잡기") }
-        if h.holdPress { hints.append("누름 붙잡기") }
-        if h.suppressScroll { hints.append("스크롤 막기") }
-        if h.suppressGestures { hints.append("시스템 제스처 막기") }
-        if h.palmProvisional { hints.append("손바닥 임시 멈춤") }
-        if h.consumeClicksUntil > now { hints.append("클릭 버리기") }
+        if h.holdClicks { hints.append(String(localized: "클릭 붙잡기")) }
+        if h.holdPress { hints.append(String(localized: "누름 붙잡기")) }
+        if h.suppressScroll { hints.append(String(localized: "스크롤 막기")) }
+        if h.suppressGestures { hints.append(String(localized: "시스템 제스처 막기")) }
+        if h.palmProvisional { hints.append(String(localized: "손바닥 임시 멈춤")) }
+        if h.consumeClicksUntil > now { hints.append(String(localized: "클릭 버리기")) }
         return VisualizerSnapshot(devices: out, events: recentNames, hints: hints)
     }
 

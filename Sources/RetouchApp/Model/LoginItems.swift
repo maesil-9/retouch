@@ -20,10 +20,10 @@ enum LoginItems {
 
         var text: String {
             switch self {
-            case .notRegistered: "등록 안 됨"
-            case .enabled: "켜짐"
-            case .requiresApproval: "시스템 설정에서 허용 필요"
-            case .notFound: "번들에서 찾을 수 없음"
+            case .notRegistered: String(localized: "등록 안 됨")
+            case .enabled: String(localized: "켜짐")
+            case .requiresApproval: String(localized: "시스템 설정에서 허용 필요")
+            case .notFound: String(localized: "번들에서 찾을 수 없음")
             }
         }
     }

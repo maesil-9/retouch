@@ -31,6 +31,22 @@ struct GeneralPane: View {
                 Footnote("제스처 켜기를 끄거나 일시 정지해도 고전 제스처만 멈춥니다. 에이전트 안전 기능은 그대로 동작합니다. Retouch 끄기는 안전 기능까지 모두 끄며, 안전 기능이 켜져 있으면 트랙패드에 ✓를 그려 확인합니다.")
             }
 
+            Section {
+                Picker("언어", selection: Binding(get: { state.language }, set: { state.setLanguage($0) })) {
+                    Text("시스템 설정 따르기").tag(AppLanguage.system)
+                    Text(verbatim: "한국어").tag(AppLanguage.korean)
+                    Text(verbatim: "English").tag(AppLanguage.english)
+                }
+                if state.languageNeedsRelaunch {
+                    HStack {
+                        Text("Retouch를 다시 시작하면 바뀝니다").font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("지금 다시 시작") { state.relaunchForLanguage() }
+                            .disabled(state.isFrozen)
+                    }
+                }
+            }
+
             Section("시작") {
                 Toggle("로그인할 때 열기", isOn: Binding(get: { state.openAtLogin }, set: { state.setOpenAtLogin($0) }))
                 LabeledContent("제스처 코어") {
@@ -78,7 +94,7 @@ struct GeneralPane: View {
                     HStack {
                         Text("감도")
                         Spacer()
-                        Text(String(format: "%.2f배", state.config.sensitivity))
+                        Text("\(state.config.sensitivity, specifier: "%.2f")배")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                         Button("기본값") { state.config.sensitivity = 1.0 }
@@ -123,9 +139,9 @@ struct GeneralPane: View {
     private var axTrusted: Bool { state.status?.axTrusted ?? state.axTrusted }
 
     private var coreText: String {
-        if !state.didFirstPoll { return "확인 중" }
-        if let s = state.status { return "실행 중 (pid \(s.pid), \(s.version))" }
-        return "실행 중이 아님 · \(state.coreAgent.text)"
+        if !state.didFirstPoll { return String(localized: "확인 중") }
+        if let s = state.status { return String(localized: "실행 중 (pid \(String(s.pid)), \(s.version))") }
+        return String(localized: "실행 중이 아님 · \(state.coreAgent.text)")
     }
 }
 
@@ -140,7 +156,7 @@ struct DeviceRow: View {
                 Image(systemName: device.kind == DeviceKind.magicMouse.rawValue ? "magicmouse" : "rectangle.and.hand.point.up.left")
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(device.name.isEmpty ? kindName : device.name)
+                    Text(verbatim: DeviceKind.displayName(kind: device.kind, name: device.name))
                     Text(detail).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -205,12 +221,17 @@ struct JitouchCallout: View {
 extension DeviceKind {
     var title: String {
         switch self {
-        case .builtinTrackpad: "내장 트랙패드"
+        case .builtinTrackpad: String(localized: "내장 트랙패드")
         case .magicTrackpad: "Magic Trackpad"
         case .magicMouse: "Magic Mouse"
-        case .otherTrackpad: "새 장치"
+        case .otherTrackpad: String(localized: "새 장치")
         }
     }
 
     static func title(_ raw: String) -> String { DeviceKind(rawValue: raw)?.title ?? raw }
+
+    /// 화면에 보일 장치 이름. 코어가 보낸 이름은 코어의 언어이므로, 아는 종류면 이 앱의 언어로 다시 짓는다
+    static func displayName(kind: String, name: String) -> String {
+        DeviceKind(rawValue: kind)?.title ?? (name.isEmpty ? kind : name)
+    }
 }

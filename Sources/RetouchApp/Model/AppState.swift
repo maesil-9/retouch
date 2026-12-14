@@ -152,7 +152,7 @@ final class AppState {
         return d
     }
 
-    func pauseOneHour() { Task { await send(.pause(seconds: 3600), failure: "코어에 연결할 수 없어 일시 정지하지 못했습니다") } }
+    func pauseOneHour() { Task { await send(.pause(seconds: 3600), failure: String(localized: "코어에 연결할 수 없어 일시 정지하지 못했습니다")) } }
     func resumeFromPause() { Task { await send(.pause(seconds: nil)) } }
 
     var isFrozen: Bool { status?.freeze.frozen ?? FreezeFile.isFrozen }
@@ -166,9 +166,9 @@ final class AppState {
             let fs = FreezeState(frozen: true, since: Date(), reason: "메뉴에서 멈춤 (코어 없음)")
             do {
                 try JSONFile.write(fs, to: RetouchPaths.freezeState)
-                show(notice: "코어에 닿지 못해 멈춤 상태 파일에 적었습니다. 훅은 도구 호출을 거부합니다")
+                show(notice: String(localized: "코어에 닿지 못해 멈춤 상태 파일에 적었습니다. 훅은 도구 호출을 거부합니다"))
             } catch {
-                show(notice: "멈추지 못했습니다: \(error.localizedDescription)")
+                show(notice: String(localized: "멈추지 못했습니다: \(error.localizedDescription)"))
             }
         }
     }
@@ -176,8 +176,8 @@ final class AppState {
     func resumeWithTouchID() {
         // 코어가 Touch ID 창을 띄우고 사람이 답할 때까지 기다린다
         Task {
-            let r = await send(.resumeWithTouchID, timeout: 90, failure: "Touch ID로 재개하지 못했습니다")
-            if case .ok = r { show(notice: "에이전트를 다시 움직이게 했습니다") }
+            let r = await send(.resumeWithTouchID, timeout: 90, failure: String(localized: "Touch ID로 재개하지 못했습니다"))
+            if case .ok = r { show(notice: String(localized: "에이전트를 다시 움직이게 했습니다")) }
         }
     }
 
@@ -195,7 +195,7 @@ final class AppState {
         do {
             try LoginItems.registerCore()
         } catch {
-            loginError = "코어를 등록하지 못했습니다: \(error.localizedDescription)"
+            loginError = String(localized: "코어를 등록하지 못했습니다: \(error.localizedDescription)")
         }
         refreshLoginItems()
         if coreAgent == .requiresApproval { LoginItems.openSystemSettings() }
@@ -215,7 +215,7 @@ final class AppState {
         if on {
             CoreLaunch.requestStart()
             do { try LoginItems.registerCore() } catch {
-                loginError = "로그인 항목을 바꾸지 못했습니다: \(error.localizedDescription)"
+                loginError = String(localized: "로그인 항목을 바꾸지 못했습니다: \(error.localizedDescription)")
             }
         }
         // 메뉴 막대 앱은 코어가 띄우므로 따로 로그인 항목에 두지 않는다
@@ -231,7 +231,7 @@ final class AppState {
             switch await send(.quit) {
             case .quit(let confirmNeeded)?:
                 if confirmNeeded {
-                    show(notice: "30초 안에 트랙패드에 ✓를 그리면 Retouch가 꺼집니다")
+                    show(notice: String(localized: "30초 안에 트랙패드에 ✓를 그리면 Retouch가 꺼집니다"))
                 } else {
                     NSApp.terminate(nil)
                 }
@@ -267,10 +267,10 @@ final class AppState {
         Task {
             do {
                 try await Task.detached { try work() }.value
-                show(notice: "\(label) 완료")
+                show(notice: String(localized: "\(label) 완료"))
                 onSuccess?()
             } catch {
-                integrationError = "\(label) 실패: \(error.localizedDescription)"
+                integrationError = String(localized: "\(label) 실패: \(error.localizedDescription)")
             }
             await refreshHookState()
         }
@@ -278,19 +278,19 @@ final class AppState {
 
     /// 훅과 MCP를 한 번에 넣는다. 이미 열린 Claude Code는 다시 시작해야 읽는다
     func connectClaude() {
-        runIntegration("Claude Code 연결", onSuccess: { [weak self] in self?.claudeNeedsRestart = true }) {
+        runIntegration(String(localized: "Claude Code 연결"), onSuccess: { [weak self] in self?.claudeNeedsRestart = true }) {
             try ClaudeIntegration.connect()
         }
     }
 
     func disconnectClaude() {
-        runIntegration("Claude Code 연결 해제", onSuccess: { [weak self] in self?.claudeNeedsRestart = false }) {
+        runIntegration(String(localized: "Claude Code 연결 해제"), onSuccess: { [weak self] in self?.claudeNeedsRestart = false }) {
             try ClaudeIntegration.disconnect()
         }
     }
 
     func connectOther(_ agent: AgentKind) {
-        runIntegration("\(agent.displayName) 연결", onSuccess: { [weak self] in
+        runIntegration(String(localized: "\(agent.displayName) 연결"), onSuccess: { [weak self] in
             self?.otherAgentNotes[agent] = OtherAgents.afterConnectNote(agent)
         }) {
             try OtherAgents.connect(agent)
@@ -298,9 +298,52 @@ final class AppState {
     }
 
     func disconnectOther(_ agent: AgentKind) {
-        runIntegration("\(agent.displayName) 연결 해제", onSuccess: { [weak self] in self?.otherAgentNotes[agent] = nil }) {
+        runIntegration(String(localized: "\(agent.displayName) 연결 해제"), onSuccess: { [weak self] in self?.otherAgentNotes[agent] = nil }) {
             try OtherAgents.disconnect(agent)
         }
+    }
+
+    // MARK: 언어
+
+    /// 설정에서 고른 화면 언어
+    var language: AppLanguage = AppLanguage.chosen
+
+    /// 이 프로세스가 뜰 때의 언어 설정. 이것과 다르면 다시 시작해야 화면에 반영된다
+    private let launchLanguage = AppLanguage.chosen
+
+    var languageNeedsRelaunch: Bool { language != launchLanguage }
+
+    func setLanguage(_ l: AppLanguage) {
+        language = l
+        l.save()
+    }
+
+    /// 코어와 메뉴 막대 앱을 다시 띄워 새 언어를 읽게 한다. 코어는 launchd가 곧바로 다시 올리고,
+    /// 새 코어가 메뉴 막대 앱을 띄우며, 그 앱이 설정 창을 다시 연다. 코어가 없으면 이 앱만 다시 연다.
+    /// 멈춤 중에는 하지 않는다
+    func relaunchForLanguage() {
+        guard !isFrozen else {
+            show(notice: String(localized: "멈춤을 푼 뒤에 다시 시작하세요"))
+            return
+        }
+        flushPendingSave()
+        UserDefaults.standard.set(true, forKey: RelaunchFlag.key)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        if coreReachable {
+            p.arguments = ["-c", "sleep 0.5; exec /bin/launchctl kickstart -k gui/\(getuid())/\(RetouchIPC.coreLabel)"]
+        } else {
+            // 코어가 없으면 이 앱만 다시 연다
+            p.arguments = ["-c", "sleep 0.5; exec /usr/bin/open -n \"$0\"", Bundle.main.bundlePath]
+        }
+        do {
+            try p.run()
+        } catch {
+            UserDefaults.standard.removeObject(forKey: RelaunchFlag.key)
+            show(notice: String(localized: "다시 시작하지 못했습니다. Retouch를 끄고 다시 여세요"))
+            return
+        }
+        NSApp.terminate(nil)
     }
 
     /// 메뉴에서 보여 줄 연결 상태. nil이면 아직 연결되지 않았다
@@ -308,8 +351,8 @@ final class AppState {
         switch hookState {
         case .notInstalled: return nil
         case .installed, .managed:
-            if let seen = status?.hookSeen { return "연결됨 (마지막 호출 \(Fmt.relative(seen)))" }
-            return "연결됨, 아직 호출 없음"
+            if let seen = status?.hookSeen { return String(localized: "연결됨 (마지막 호출 \(Fmt.relative(seen)))") }
+            return String(localized: "연결됨, 아직 호출 없음")
         }
     }
 
@@ -329,7 +372,7 @@ final class AppState {
                 self?.pendingSave = nil
                 self?.configFileError = nil
             } catch {
-                self?.configFileError = "설정을 저장하지 못했습니다: \(error.localizedDescription)"
+                self?.configFileError = String(localized: "설정을 저장하지 못했습니다: \(error.localizedDescription)")
                 return
             }
             _ = try? await CoreClient.shared.request(.reloadConfig, timeout: 2)
@@ -350,7 +393,7 @@ final class AppState {
         if pendingSave != nil {
             saveTask?.cancel()
             pendingSave = nil
-            show(notice: "설정 파일이 바깥에서 바뀌어 다시 읽었습니다")
+            show(notice: String(localized: "설정 파일이 바깥에서 바뀌어 다시 읽었습니다"))
         }
         applyingExternal = true
         config = cfg
@@ -390,7 +433,7 @@ final class AppState {
         for (bundle, s) in config.apps.sorted(by: { AppInfo.name($0.key) < AppInfo.name($1.key) }) {
             let name = AppInfo.name(bundle)
             if s.disabled.contains(id) || (s.disabled.contains("*") && !id.raw.hasPrefix("agent.")) {
-                out.append("\(name) 끔")
+                out.append(String(localized: "\(name) 끔"))
             } else if let o = s.overrides[id.raw] {
                 out.append("\(name) \(o.summary)")
             }
@@ -412,13 +455,13 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .general: "일반"
-        case .trackpad: "트랙패드"
+        case .general: String(localized: "일반")
+        case .trackpad: String(localized: "트랙패드")
         case .magicMouse: "Magic Mouse"
-        case .characters: "문자 인식"
-        case .agent: "에이전트"
-        case .apps: "앱별 설정"
-        case .advanced: "고급"
+        case .characters: String(localized: "문자 인식")
+        case .agent: String(localized: "에이전트")
+        case .apps: String(localized: "앱별 설정")
+        case .advanced: String(localized: "고급")
         }
     }
 

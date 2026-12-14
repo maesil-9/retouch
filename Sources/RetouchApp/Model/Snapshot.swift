@@ -4,6 +4,8 @@ import SwiftUI
 
 /// 개발용: `RetouchApp --snapshot 폴더`로 띄우면 창을 화면에 올리지 않고 설정, 첫 실행 안내, 터치 시각화를
 /// PNG로 그린 뒤 끝난다. 메뉴 막대 아이콘도 만들지 않고, 설정은 임시 폴더의 것을 쓴다.
+/// `--dark`는 어두운 모양, `--tall`은 설정 창을 길게 그려 스크롤 아래까지 담는다.
+/// 언어는 `-AppleLanguages '(en)'`처럼 고른다.
 @MainActor
 enum Snapshot {
     static let directory: String? = {
@@ -13,6 +15,8 @@ enum Snapshot {
     }()
 
     static var active: Bool { directory != nil }
+    private static let dark = CommandLine.arguments.contains("--dark")
+    private static let tall = CommandLine.arguments.contains("--tall")
 
     /// AppState를 만들기 전에 불러야 한다
     static func prepareHome() {
@@ -29,7 +33,7 @@ enum Snapshot {
         let state = AppState.shared
         var jobs: [(String, NSSize, () -> AnyView)] = []
         for pane in SettingsPane.allCases {
-            jobs.append(("settings-\(pane.rawValue)", NSSize(width: 820, height: 600), {
+            jobs.append(("settings-\(pane.rawValue)", NSSize(width: 820, height: tall ? 2600 : 600), {
                 state.settingsPane = pane
                 return AnyView(SettingsView().environment(state))
             }))
@@ -55,7 +59,7 @@ enum Snapshot {
         let w = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: size.width, height: size.height),
                          styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         w.contentView = host
-        w.appearance = NSAppearance(named: .aqua)
+        w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.layoutSubtreeIfNeeded()
         // SwiftUI가 한 번 그릴 시간을 준다
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {

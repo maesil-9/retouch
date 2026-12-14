@@ -85,8 +85,8 @@ enum AppInfo {
 enum AppPicker {
     static func pickBundleIDs(multiple: Bool = true) -> [String] {
         let p = NSOpenPanel()
-        p.title = "앱 고르기"
-        p.prompt = "추가"
+        p.title = String(localized: "앱 고르기")
+        p.prompt = String(localized: "추가")
         p.allowedContentTypes = [.application]
         p.allowsMultipleSelection = multiple
         p.canChooseDirectories = false
@@ -98,7 +98,7 @@ enum AppPicker {
 
     static func pickAppPath() -> String? {
         let p = NSOpenPanel()
-        p.title = "실행할 앱 고르기"
+        p.title = String(localized: "실행할 앱 고르기")
         p.allowedContentTypes = [.application]
         p.allowsMultipleSelection = false
         p.canChooseDirectories = false
@@ -138,9 +138,9 @@ enum JitouchDetector {
     }
 }
 
-/// 날짜와 시간 표기
+/// 날짜와 시간 표기. 앱 화면과 같은 언어로 쓴다
 enum Fmt {
-    static let locale = Locale(identifier: "ko_KR")
+    static let locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "ko")
 
     static func relative(_ d: Date) -> String {
         let f = RelativeDateTimeFormatter()
@@ -152,9 +152,9 @@ enum Fmt {
     static func time(_ d: Date) -> String {
         let f = DateFormatter()
         f.locale = locale
-        f.dateFormat = Calendar.current.isDateInToday(d) ? "a h:mm" : "M월 d일 a h:mm"
+        f.setLocalizedDateFormatFromTemplate(Calendar.current.isDateInToday(d) ? "jmm" : "MMMdjmm")
         return f.string(from: d)
     }
 
-    static func seconds(_ s: Double) -> String { String(format: "%.0f초", s) }
+    static func seconds(_ s: Double) -> String { String(localized: "\(Int(s.rounded()))초") }
 }

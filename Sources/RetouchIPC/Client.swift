@@ -7,9 +7,9 @@ public enum CoreClientError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .unreachable(let s): "코어에 연결할 수 없습니다: \(s)"
-        case .timeout: "코어가 제때 답하지 않았습니다"
-        case .badReply: "코어의 답을 읽을 수 없습니다"
+        case .unreachable(let s): String(localized: "코어에 연결할 수 없습니다: \(s)")
+        case .timeout: String(localized: "코어가 제때 답하지 않았습니다")
+        case .badReply: String(localized: "코어의 답을 읽을 수 없습니다")
         }
     }
 }
@@ -48,7 +48,7 @@ public final class CoreClient: @unchecked Sendable {
             box.set(.failure(CoreClientError.unreachable(err.localizedDescription)))
             sem.signal()
         } as? RetouchCoreProtocol
-        guard let proxy else { throw CoreClientError.unreachable("프록시 없음") }
+        guard let proxy else { throw CoreClientError.unreachable(String(localized: "프록시 없음")) }
         proxy.send(data) { reply in
             if let r = try? JSONDecoder().decode(IPCResponse.self, from: reply) {
                 box.set(.success(r))

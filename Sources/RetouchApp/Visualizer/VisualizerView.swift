@@ -33,7 +33,7 @@ final class VisualizerModel {
                 }
                 try? await Task.sleep(for: .milliseconds(33))
             } catch {
-                self.error = "코어에 연결할 수 없습니다"
+                self.error = String(localized: "코어에 연결할 수 없습니다")
                 snapshot = nil
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -54,7 +54,7 @@ final class VisualizerModel {
             default: break
             }
         } catch {
-            self.error = "녹화를 시작하지 못했습니다: \(error.localizedDescription)"
+            self.error = String(localized: "녹화를 시작하지 못했습니다: \(error.localizedDescription)")
         }
     }
 
@@ -70,7 +70,7 @@ final class VisualizerModel {
             default: break
             }
         } catch {
-            self.error = "녹화를 멈추지 못했습니다: \(error.localizedDescription)"
+            self.error = String(localized: "녹화를 멈추지 못했습니다: \(error.localizedDescription)")
         }
     }
 }
@@ -119,7 +119,7 @@ struct VisualizerView: View {
                 Image(systemName: "rectangle.and.hand.point.up.left")
                     .font(.system(size: 40))
                     .foregroundStyle(.tertiary)
-                Text(model.error ?? (model.snapshot == nil ? "코어에 묻는 중…" : "연결된 멀티터치 장치가 없습니다"))
+                Text(model.error ?? (model.snapshot == nil ? String(localized: "코어에 묻는 중…") : String(localized: "연결된 멀티터치 장치가 없습니다")))
                     .foregroundStyle(.secondary)
                 if model.error != nil && !state.coreReachable {
                     Button("코어 시작") { state.startCore() }
@@ -251,7 +251,8 @@ struct DeviceSurface: View {
                 Text(DeviceKind.title(device.kind)).font(.headline)
                 Text(device.id).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                 Spacer()
-                Text(String(format: "%.1f × %.1f mm · 접촉 %d", surface.width, surface.height, device.touches.count))
+                let w = String(format: "%.1f", surface.width), h = String(format: "%.1f", surface.height)
+                Text("\(w) × \(h) mm · 접촉 \(device.touches.count)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -296,7 +297,7 @@ struct DeviceSurface: View {
                 ctx.fill(circle, with: .color(.accentColor.opacity(0.18)))
                 ctx.stroke(circle, with: .color(.accentColor), lineWidth: 2)
             }
-            let label = t.palm ? "\(t.id) 손바닥" : (t.fixed ? "\(t.id) 고정" : "\(t.id)")
+            let label = t.palm ? String(localized: "\(t.id) 손바닥") : (t.fixed ? String(localized: "\(t.id) 고정") : "\(t.id)")
             ctx.draw(Text(label).font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundColor(t.fixed && !t.palm ? .white : .primary),
                      at: CGPoint(x: p.x, y: p.y))

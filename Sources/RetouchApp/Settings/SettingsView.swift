@@ -112,10 +112,10 @@ struct SafetyPendingCallout: View {
 extension GestureFamily {
     var title: String {
         switch self {
-        case .trackpad: "트랙패드"
+        case .trackpad: String(localized: "트랙패드")
         case .magicMouse: "Magic Mouse"
-        case .character: "문자 인식"
-        case .agent: "에이전트"
+        case .character: String(localized: "문자 인식")
+        case .agent: String(localized: "에이전트")
         }
     }
 

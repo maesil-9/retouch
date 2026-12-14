@@ -32,6 +32,17 @@ scripts/build-app.sh          # build/Retouch.app 조립과 서명. Developer ID
 
 임시(ad hoc) 서명한 앱은 다시 빌드할 때마다 손쉬운 사용 권한을 새로 줘야 할 수 있습니다.
 
+## 화면 문자열과 번역
+
+화면 문자열은 한국어로 쓰고, SwiftUI 문자열 리터럴이나 `String(localized:)`로 둡니다. 한국어 원문이 곧 키이고, 영어 번역은 `Resources/Localizable.xcstrings`에 있습니다. 앱, 코어, 명령줄 도구가 한 번들의 이 카탈로그를 함께 씁니다.
+
+```bash
+scripts/l10n.sh            # 소스에서 문자열을 뽑아 카탈로그에 맞춘다. 새 문자열은 번역이 빈 채로 들어간다
+scripts/l10n.sh --check    # 영어 번역이 빠진 문자열이 있으면 실패
+```
+
+번역은 Xcode에서 카탈로그를 열어 채우거나 JSON을 직접 고칩니다. 로그, 감사 기록 값, 멈춤 이유 값처럼 동작을 가르는 문자열과, 에이전트에게 주는 MCP 도구 설명은 번역하지 않습니다. 언어는 시스템 설정을 따르고, 설정 > 일반 > 언어에서 고르면 번들의 `AppleLanguages`에 적습니다.
+
 ## 배포판 만들기
 
 Developer ID 인증서와 App Store Connect API 키가 있어야 합니다. 버전은 `VERSION`, 빌드 번호는 `BUILD`로 정합니다.

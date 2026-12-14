@@ -144,7 +144,9 @@ final class Overlays {
         for s in NSScreen.screens {
             let panel = OverlayPanel(frame: s.frame, level: Levels.border)
             let v = FreezeBorderView(frame: CGRect(origin: .zero, size: s.frame.size))
-            v.text = "에이전트 멈춤 · \(reason) — 계속하려면 트랙패드에 ✓\(touchID ? " 또는 Touch ID" : "")"
+            v.text = touchID
+                ? String(localized: "에이전트 멈춤 · \(reason) — 계속하려면 트랙패드에 ✓ 또는 Touch ID")
+                : String(localized: "에이전트 멈춤 · \(reason) — 계속하려면 트랙패드에 ✓")
             if s == main {
                 v.activityTitle = activityTitle
                 v.activity = activity.suffix(FreezeBorderView.maxActivity).map { item in
@@ -210,7 +212,7 @@ final class Overlays {
         fx.layer?.borderWidth = 2
         fx.layer?.borderColor = NSColor.systemOrange.cgColor
 
-        let title = NSTextField(labelWithString: "에이전트가 도구를 쓰려고 합니다")
+        let title = NSTextField(labelWithString: String(localized: "에이전트가 도구를 쓰려고 합니다"))
         title.font = .systemFont(ofSize: 20, weight: .bold)
         title.frame = CGRect(x: 24, y: size.height - 48, width: size.width - 48, height: 28)
         fx.addSubview(title)
@@ -224,12 +226,12 @@ final class Overlays {
         body.textColor = .labelColor
         let r = item.request
         var lines: [String] = []
-        lines.append("에이전트  \(Visible.reveal(item.agent))")
-        lines.append("도구      \(Visible.reveal(r.toolName))")
-        if let cwd = r.cwd { lines.append("작업 폴더  \(Visible.reveal(cwd))") }
-        lines.append("허용 목록  \(item.matched)")
+        lines.append(String(localized: "에이전트  \(Visible.reveal(item.agent))"))
+        lines.append(String(localized: "도구      \(Visible.reveal(r.toolName))"))
+        if let cwd = r.cwd { lines.append(String(localized: "작업 폴더  \(Visible.reveal(cwd))")) }
+        lines.append(String(localized: "허용 목록  \(item.matched)"))
         lines.append("")
-        lines.append("인자 (훅이 준 그대로)")
+        lines.append(String(localized: "인자 (훅이 준 그대로)"))
         lines.append(Visible.reveal(Visible.prettyJSON(r.toolInputJSON), limit: 2400))
         body.string = lines.joined(separator: "\n")
         let scroll = NSScrollView(frame: body.frame)
@@ -239,21 +241,21 @@ final class Overlays {
         fx.addSubview(scroll)
 
         if grantable {
-            let box = HumanOnlyCheckbox(checkboxWithTitle: "\(grantMinutes)분 동안 같은 요청은 다시 묻지 않기 · \(grantWhat)",
+            let box = HumanOnlyCheckbox(checkboxWithTitle: String(localized: "\(grantMinutes)분 동안 같은 요청은 다시 묻지 않기 · \(grantWhat)"),
                                         target: target, action: action)
             box.font = .systemFont(ofSize: 13)
             box.lineBreakMode = .byTruncatingMiddle
             box.frame = CGRect(x: 22, y: 78, width: size.width - 44, height: 24)
             fx.addSubview(box)
         }
-        let hint = NSTextField(labelWithString: "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 60초가 지나면 거부합니다.")
+        let hint = NSTextField(labelWithString: String(localized: "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 60초가 지나면 거부합니다."))
         hint.font = .systemFont(ofSize: 14, weight: .semibold)
         hint.textColor = .systemOrange
         hint.frame = CGRect(x: 24, y: 40, width: size.width - 48, height: 22)
         fx.addSubview(hint)
         let hint2 = NSTextField(labelWithString: grantable
-            ? "허용과 거부는 그리기로만 합니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요."
-            : "이 패널은 클릭과 키 입력을 받지 않습니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요.")
+            ? String(localized: "허용과 거부는 그리기로만 합니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요.")
+            : String(localized: "이 패널은 클릭과 키 입력을 받지 않습니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요."))
         hint2.font = .systemFont(ofSize: 11)
         hint2.textColor = .secondaryLabelColor
         hint2.frame = CGRect(x: 24, y: 18, width: size.width - 48, height: 18)
@@ -271,8 +273,8 @@ final class Overlays {
         let on = sender.state == .on
         grantToggle?(on)
         grantHint?.stringValue = on
-            ? "트랙패드에 ✓를 그리면 허용하고, \(grantMinutes)분 동안 같은 요청은 다시 묻지 않습니다. X를 그리면 거부합니다."
-            : "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 60초가 지나면 거부합니다."
+            ? String(localized: "트랙패드에 ✓를 그리면 허용하고, \(grantMinutes)분 동안 같은 요청은 다시 묻지 않습니다. X를 그리면 거부합니다.")
+            : String(localized: "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 60초가 지나면 거부합니다.")
     }
 
     func hideApproval() {
@@ -370,16 +372,23 @@ final class Overlays {
         stack.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
         stack.frame = fx.bounds
         stack.autoresizingMask = [.width, .height]
-        let title = NSTextField(labelWithString: "이거를 에이전트에게 보낼까요?")
+        let title = NSTextField(labelWithString: String(localized: "이거를 에이전트에게 보낼까요?"))
         title.font = .systemFont(ofSize: 14, weight: .bold)
         stack.addArrangedSubview(title)
         var info: [String] = []
-        if let a = ctx.app { info.append("앱: \(a)") }
-        if let w = ctx.windowTitle, !w.isEmpty { info.append("창: \(w)") }
-        if let e = ctx.element { info.append("요소: \(e.role ?? "?") \(e.label ?? "")") }
-        if let v = ctx.element?.value, !v.isEmpty { info.append("값: \(v.prefix(160))") }
+        if let a = ctx.app { info.append(String(localized: "앱: \(a)")) }
+        if let w = ctx.windowTitle, !w.isEmpty { info.append(String(localized: "창: \(w)")) }
+        if let e = ctx.element {
+            let role = e.role ?? "?"
+            let label = e.label ?? ""
+            info.append(String(localized: "요소: \(role) \(label)"))
+        }
+        if let v = ctx.element?.value, !v.isEmpty {
+            let shown = String(v.prefix(160))
+            info.append(String(localized: "값: \(shown)"))
+        }
         if let u = ctx.url { info.append("URL: \(u)") }
-        info.append(imageData == nil ? "스크린샷 없음 (화면 기록 권한이 없거나 꺼 둠)" : "스크린샷: 커서 주변")
+        info.append(imageData == nil ? String(localized: "스크린샷 없음 (화면 기록 권한이 없거나 꺼 둠)") : String(localized: "스크린샷: 커서 주변"))
         let text = NSTextField(wrappingLabelWithString: info.joined(separator: "\n"))
         text.font = .systemFont(ofSize: 11.5)
         text.preferredMaxLayoutWidth = size.width - 32
@@ -392,7 +401,7 @@ final class Overlays {
             iv.widthAnchor.constraint(equalToConstant: size.width - 32).isActive = true
             stack.addArrangedSubview(iv)
         }
-        let note = NSTextField(labelWithString: "페이지에서 온 글은 '신뢰할 수 없는 내용'으로 표시해 보냅니다. 고른 에이전트만 30초 안에 한 번 가져갈 수 있습니다.")
+        let note = NSTextField(labelWithString: String(localized: "페이지에서 온 글은 '신뢰할 수 없는 내용'으로 표시해 보냅니다. 고른 에이전트만 30초 안에 한 번 가져갈 수 있습니다."))
         note.font = .systemFont(ofSize: 10)
         note.textColor = .secondaryLabelColor
         note.lineBreakMode = .byWordWrapping
@@ -403,17 +412,17 @@ final class Overlays {
         row.spacing = 8
         pointTargets = targets.map { ($0.name, $0.send) }
         if targets.isEmpty {
-            let none = NSTextField(labelWithString: "연결된 에이전트가 없습니다 (MCP)")
+            let none = NSTextField(labelWithString: String(localized: "연결된 에이전트가 없습니다 (MCP)"))
             none.textColor = .secondaryLabelColor
             row.addArrangedSubview(none)
         }
         for (i, t) in targets.enumerated() {
-            let b = NSButton(title: "\(t.name)에게 보내기", target: self, action: #selector(pointChosen(_:)))
+            let b = NSButton(title: String(localized: "\(t.name)에게 보내기"), target: self, action: #selector(pointChosen(_:)))
             b.tag = i
             b.bezelStyle = .rounded
             row.addArrangedSubview(b)
         }
-        let c = NSButton(title: "취소", target: self, action: #selector(pointCancel(_:)))
+        let c = NSButton(title: String(localized: "취소"), target: self, action: #selector(pointCancel(_:)))
         c.bezelStyle = .rounded
         row.addArrangedSubview(c)
         pointCancelAction = cancel
@@ -452,7 +461,11 @@ enum Visible {
     static func reveal(_ s: String, limit: Int = 400) -> String {
         var out = ""
         for u in s.unicodeScalars {
-            if out.count >= limit { out += " …(\(s.count - limit)자 더)"; break }
+            if out.count >= limit {
+                let more = s.count - limit
+                out += String(localized: " …(\(more)자 더)")
+                break
+            }
             switch u.value {
             case 0x0A: out += "\n"
             case 0x09: out += "    "
@@ -550,7 +563,7 @@ final class FreezeBorderView: NSView {
                 .draw(with: CGRect(x: x, y: y, width: w, height: rowH), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
         if activity.isEmpty {
-            cell("기록된 활동이 없습니다", agentAttrs, x: card.minX + 16, w: card.width - 32, y: card.maxY - 36 - rowH)
+            cell(String(localized: "기록된 활동이 없습니다"), agentAttrs, x: card.minX + 16, w: card.width - 32, y: card.maxY - 36 - rowH)
             return
         }
         for (i, row) in activity.enumerated() {
@@ -587,7 +600,7 @@ final class WatchView: NSView {
             s.draw(at: CGPoint(x: r.midX - s.size().width / 2, y: r.midY - s.size().height / 2))
         }
         guard !hideStep else { return }
-        let label = "지켜보기 · " + (step.map { "에이전트 제공: \($0)" } ?? "에이전트의 최근 클릭을 보여 줍니다")
+        let label = step.map { String(localized: "지켜보기 · 에이전트 제공: \($0)") } ?? String(localized: "지켜보기 · 에이전트의 최근 클릭을 보여 줍니다")
         let s = NSAttributedString(string: label, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white])
         let box = CGRect(x: bounds.midX - min(bounds.width - 40, s.size().width + 32) / 2, y: bounds.maxY - 64,
                          width: min(bounds.width - 40, s.size().width + 32), height: 30)
