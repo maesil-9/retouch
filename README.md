@@ -17,7 +17,7 @@
 
 **English** | [한국어](README.ko.md)
 
-https://github.com/user-attachments/assets/f820e51b-7d1a-45fd-9457-011ae003784e
+https://github.com/user-attachments/assets/97f1968e-001e-4816-86f2-a5f12113b13c
 
 Retouch gives you a physical way to stay in control of the AI agents working on your Mac.
 

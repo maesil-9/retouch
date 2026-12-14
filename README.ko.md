@@ -17,7 +17,7 @@
 
 [English](README.md) | **한국어**
 
-https://github.com/user-attachments/assets/f820e51b-7d1a-45fd-9457-011ae003784e
+https://github.com/user-attachments/assets/97f1968e-001e-4816-86f2-a5f12113b13c
 
 Retouch는 맥에서 일하는 AI 에이전트를 사람이 트랙패드로 직접 다루게 합니다.
 
