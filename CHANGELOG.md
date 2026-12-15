@@ -2,7 +2,7 @@
 
 이 프로젝트의 눈에 띄는 변경을 적습니다. 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
-## 다음 버전
+## [1.0.7] - 2026-12-15
 
 ### 더함
 
@@ -100,6 +100,7 @@
 - 로그인 항목으로 도는 제스처 코어와 메뉴 막대 앱, 첫 실행 안내, 터치 시각화
 - Developer ID 서명과 Apple 공증, 유니버설(Apple 실리콘과 Intel)
 
+[1.0.7]: https://github.com/maesil-9/retouch/releases/tag/v1.0.7
 [1.0.6]: https://github.com/maesil-9/retouch/releases/tag/v1.0.6
 [1.0.5]: https://github.com/maesil-9/retouch/releases/tag/v1.0.5
 [1.0.4]: https://github.com/maesil-9/retouch/releases/tag/v1.0.4
