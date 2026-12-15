@@ -450,6 +450,38 @@
         }
       }
     },
+    "%@%@: 사람을 기다림 (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@%@: Waiting for you (%@)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@: 사람을 기다림 (%3$@)"
+          }
+        }
+      }
+    },
+    "%@%@: 할 일을 마침 (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@%@: Finished (%@)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@: 할 일을 마침 (%3$@)"
+          }
+        }
+      }
+    },
     "%@%@를 인식했습니다. 왼쪽을 탭하면 이전 탭입니다." : {
       "localizations" : {
         "en" : {
@@ -541,22 +573,6 @@
         }
       }
     },
-    "%@: 사람을 기다림 (%@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@: Waiting for you (%@)"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: 사람을 기다림 (%2$@)"
-          }
-        }
-      }
-    },
     "%@: 삭제" : {
       "localizations" : {
         "en" : {
@@ -573,22 +589,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: Finished"
-          }
-        }
-      }
-    },
-    "%@: 할 일을 마침 (%@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@: Finished (%@)"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: 할 일을 마침 (%2$@)"
           }
         }
       }
@@ -701,6 +701,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ can pick it up within 30 seconds"
+          }
+        }
+      }
+    },
+    "%@이(가) 도는 앱을 찾지 못했습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't find the app %@ runs in"
           }
         }
       }
@@ -2933,6 +2943,26 @@
         }
       }
     },
+    "기다리는 에이전트가 없습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No agent is waiting"
+          }
+        }
+      }
+    },
+    "기다리는 에이전트로 가기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Waiting Agent"
+          }
+        }
+      }
+    },
     "기다리는 요청을 한 패널에 모두 띄우고, ✓ 한 번으로 모두 허용, X 한 번으로 모두 거부합니다" : {
       "localizations" : {
         "en" : {
@@ -4413,6 +4443,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frozen from the menu (no core)"
+          }
+        }
+      }
+    },
+    "메뉴에서만 할 수 있습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This can only be done from the menu"
           }
         }
       }
@@ -6937,6 +6977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "To keep agents from removing the hook, add it to managed settings: retouch print-managed-hook"
+          }
+        }
+      }
+    },
+    "에이전트로 가기 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to agent · %@"
           }
         }
       }

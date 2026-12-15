@@ -87,6 +87,11 @@ extension Core {
             let who = AgentProcesses.path(of: peerPID).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "pid \(peerPID)"
             stopAutoApprove(by: who == "RetouchApp" ? "메뉴" : who)
             respond(.ok)
+        case .goToAgent(let pid):
+            // 앱을 앞으로 가져오는 일이므로 메뉴(설정 앱)에서 온 것만 받는다
+            guard isSettingsApp(peerPID) else { respond(.error(String(localized: "메뉴에서만 할 수 있습니다"))); return }
+            goToAgent(pid: pid_t(pid))
+            respond(.ok)
         }
     }
 

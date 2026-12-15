@@ -84,7 +84,7 @@ public final class ActionRunner: @unchecked Sendable {
     }
 
     public func perform(semantic s: Semantic, _ ctx: ActionContext) -> ActionOutcome {
-        if s.isAgent { return .agent(s) }
+        if s.handledByCore { return .agent(s) }
         switch s {
         case .none:
             return .nothing

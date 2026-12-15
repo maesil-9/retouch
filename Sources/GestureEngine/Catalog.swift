@@ -117,6 +117,7 @@ public enum GestureCatalog {
 
     public static let characters: [GestureInfo] = {
         let defaults: [Character: (String, String)] = [
+            "A": (String(localized: "기다리는 에이전트로 가기"), "focus.waitingAgent"),
             "B": (String(localized: "기본 브라우저 실행"), "app.launchBrowser"), "F": (String(localized: "Finder 실행"), "app.launchFinder"),
             "N": (String(localized: "새로 만들기"), "file.new"), "O": (String(localized: "열기"), "file.open"),
             "S": (String(localized: "저장"), "file.save"), "T": (String(localized: "새 탭"), "tab.new"),

@@ -24,7 +24,7 @@ Retouch gives you a physical way to stay in control of the AI agents working on 
 - **Freeze.** Cover the trackpad with your palm. Agent input stops at once, the screen edges turn red, and you see what the agent just did.
 - **Approve or deny.** When an agent asks for permission, draw ✓ or X on the trackpad. Only a hand on the trackpad, or Touch ID, counts. Clicks and keystrokes an agent synthesizes can't approve anything.
 - **Point and ask.** Hold three fingers on anything on screen to hand it to Claude Code. Draw ? to bring up your agent and ask.
-- **Watch.** Hold four fingers to see the agent's cursor trail and steps. You feel a haptic tap on the trackpad when an agent is waiting for you or finishes.
+- **Watch.** Hold four fingers to see the agent's cursor trail and steps. You feel a haptic tap on the trackpad when an agent is waiting for you or finishes, and drawing A takes you to it.
 
 Claude Code, Codex CLI, Grok Build, and Antigravity CLI connect with one button. Retouch can also freeze computer-use agents (Claude, ChatGPT, and others) that move your mouse and type on your keyboard.
 
@@ -92,7 +92,7 @@ When frozen, the screen shows what the agent has done since the last resume (too
 - The approval panel appears on the screen with the pointer. When Retouch doesn't show the panel, for example within 5 seconds of a denial or after more than five ✓s in a minute, it tells you why next to the pointer and leaves the request to Claude Code's own prompt.
 - Turn on Approve All Pending at Once in Settings > Agents to show every waiting request in one panel. One ✓ allows them all, and one X denies them all. A ✓ applies only to requests that were on the panel from 1 second before you started drawing.
 - Set an Auto-Approve time (up to 24 hours) in Settings > Agents to add an auto-approve box to the approval panel. Click it yourself and draw ✓, and every approval request is allowed without asking for that long. The menu bar icon changes while it's on, and it ends when you freeze, choose End Auto-Approve in the menu, or restart Retouch. Even then, requests that match the always-ask list (by default `git push`, `rm`, `sudo`, the keychain, publishing, and touching agent settings or SSH keys) appear in the panel and need a ✓.
-- When Claude Code is waiting for you or finishes its task, Retouch lets you know with a trackpad haptic, a notice next to the cursor, and the menu bar icon.
+- When Claude Code is waiting for you or finishes its task, Retouch lets you know with a trackpad haptic, a notice next to the cursor, and the menu bar icon. Click that agent in the menu, or draw A, to bring up the app it runs in.
 
 **Sending straight to a running session (experimental).** Start Claude Code as shown below, and what you point at with Point goes straight into that session. Turn it on in Settings to send Ask to that session as well. Claude Code channels are a research preview feature and may change.
 
@@ -136,6 +136,7 @@ Draw letters or strokes on the trackpad with two fingers, your index and ring fi
 
 | Draw | Default action |
 |---|---|
+| A | Go to the waiting agent |
 | B | Open default browser |
 | F | Open Finder |
 | N | New |

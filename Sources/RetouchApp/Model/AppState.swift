@@ -165,6 +165,13 @@ final class AppState {
         }
     }
 
+    /// 메뉴에서 고른 기다리는 에이전트의 앱으로 간다
+    func goToAgent(_ pid: Int32) {
+        Task {
+            if await send(.goToAgent(pid: pid)) == nil { show(notice: String(localized: "코어에 연결할 수 없습니다")) }
+        }
+    }
+
     func freezeAgents() {
         Task {
             if await send(.freeze(reason: "메뉴에서 멈춤")) != nil { return }

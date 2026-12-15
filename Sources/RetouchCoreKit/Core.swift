@@ -516,6 +516,7 @@ public final class Core: NSObject {
         case .agentWatch: toggleWatch()
         case .agentAsk: ask()
         case .agentFence: fence()
+        case .focusWaitingAgent: goToAgent(pid: nil)
         default: break
         }
     }
@@ -703,7 +704,8 @@ public final class Core: NSObject {
         }
         // 사람이 그 에이전트가 도는 앱을 보고 있으면 알리지 않는다
         if hostIsFront(parent) { return }
-        waitingAgents[parent] = WaitingAgent(id: parent, name: name, kind: n.kind, message: n.message, since: Date())
+        waitingAgents[parent] = WaitingAgent(id: parent, name: name, kind: n.kind, message: n.message, since: Date(),
+                                             folder: AgentProcesses.workingDirectory(parent).map(ApprovalContent.abbreviate))
         guard !options.dryRun else { return }
         // 그 에이전트의 권한 요청을 이미 승인 패널에 띄웠으면 따로 알리지 않는다
         if n.kind == .waiting, approvals.has(where: { $0.agentPID == parent && $0.request.isPermissionRequest }) { return }
@@ -793,15 +795,43 @@ public final class Core: NSObject {
         }
     }
 
-    /// 에이전트가 도는 앱(터미널, Claude 앱 등)을 앞으로 가져온다. 사람이 제스처로 부른 때만
-    private func activateHost(of pid: pid_t) {
-        guard !options.dryRun else { return }
+    /// 에이전트가 도는 앱(터미널, Claude 앱 등)을 앞으로 가져온다. 사람이 제스처나 메뉴로 부른 때만
+    @discardableResult
+    private func activateHost(of pid: pid_t) -> Bool {
+        guard !options.dryRun else { return false }
         for p in AgentProcesses.ancestry(pid, depth: 16) {
             if let app = NSRunningApplication(processIdentifier: p), app.activationPolicy == .regular {
                 app.activate()
-                return
+                return true
             }
         }
+        return false
+    }
+
+    /// 기다리는 에이전트의 앱으로 간다. pid가 없으면 가장 오래 사람을 기다린 에이전트, 없으면 가장 최근에 할 일을 마친 에이전트,
+    /// 그것도 없으면 가장 최근에 움직인 에이전트로. pid가 있으면 기다리는 목록에 있는 것만 받는다
+    func goToAgent(pid: pid_t?) {
+        pruneWaiting()
+        let target: pid_t?
+        if let pid {
+            target = waitingAgents[pid] == nil ? nil : pid
+        } else {
+            let waiting = waitingAgents.values.filter { $0.kind == .waiting }.min { $0.since < $1.since }
+            let done = waitingAgents.values.filter { $0.kind == .done }.max { $0.since < $1.since }
+            target = (waiting ?? done).map { pid_t($0.id) }
+                ?? agentLastHook.filter { AgentProcesses.alive($0.key) }.max { $0.value < $1.value }?.key
+        }
+        guard let target, AgentProcesses.alive(target) else {
+            overlays.showHUD(String(localized: "기다리는 에이전트가 없습니다"), symbol: "checkmark.circle", tone: .info)
+            return
+        }
+        let name = waitingAgents[target]?.name ?? mcpClients[target] ?? String(localized: "에이전트")
+        guard activateHost(of: target) else {
+            overlays.showHUD(String(localized: "\(name)이(가) 도는 앱을 찾지 못했습니다"), symbol: "questionmark.app", tone: .info)
+            return
+        }
+        waitingAgents[target] = nil
+        overlays.showHUD(String(localized: "에이전트로 가기 · \(name)"), symbol: "arrow.up.forward.app.fill", tone: .send)
     }
 
     private func toggleWatch() {

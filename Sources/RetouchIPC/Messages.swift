@@ -138,8 +138,10 @@ public struct WaitingAgent: Codable, Sendable, Identifiable {
     public var kind: AgentNotice.Kind
     public var message: String?
     public var since: Date
-    public init(id: Int32, name: String, kind: AgentNotice.Kind, message: String?, since: Date) {
-        self.id = id; self.name = name; self.kind = kind; self.message = message; self.since = since
+    /// 그 에이전트의 작업 폴더 (~로 줄인 것). 1.0.9에서 더했다
+    public var folder: String?
+    public init(id: Int32, name: String, kind: AgentNotice.Kind, message: String?, since: Date, folder: String? = nil) {
+        self.id = id; self.name = name; self.kind = kind; self.message = message; self.since = since; self.folder = folder
     }
 }
 
@@ -364,6 +366,8 @@ public enum IPCRequest: Codable, Sendable {
     case quit
     /// 사람이 켠 자동 승인을 끝낸다 (누구나 끝낼 수 있다. 켜는 것은 승인 패널의 ✓로만)
     case stopAutoApprove
+    /// 메뉴에서 고른 기다리는 에이전트의 앱으로 간다
+    case goToAgent(pid: Int32)
     /// 문자 학습을 시작한다. 그동안 트랙패드로 그린 획은 실행하지 않고 내 글씨 후보로 모은다 (설정 앱만)
     case trainingBegin(id: String)
     /// 학습 상태. 학습 창이 열려 있는 동안 계속 묻는다 (묻지 않으면 코어가 학습을 끝낸다)

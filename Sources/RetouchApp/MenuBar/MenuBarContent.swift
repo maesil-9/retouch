@@ -179,9 +179,13 @@ struct MenuBarContent: View {
                 }
                 Text("✓ 허용, X 거부 · \(Fmt.relative(p.expires)) 만료")
             }
+            // 누르면 그 에이전트가 도는 앱으로 간다
             ForEach(state.status?.waiting ?? []) { w in
-                Text(w.kind == .waiting ? "\(w.name): 사람을 기다림 (\(Fmt.relative(w.since)))"
-                                        : "\(w.name): 할 일을 마침 (\(Fmt.relative(w.since)))")
+                let place = w.folder.map { " · \($0)" } ?? ""
+                Button(w.kind == .waiting ? "\(w.name)\(place): 사람을 기다림 (\(Fmt.relative(w.since)))"
+                                          : "\(w.name)\(place): 할 일을 마침 (\(Fmt.relative(w.since)))") {
+                    state.goToAgent(w.id)
+                }
             }
             ForEach(Array((state.status?.grants ?? []).enumerated()), id: \.offset) { _, g in
                 Text("묶음 승인: \(g.what) (\(Fmt.time(g.until))까지)")

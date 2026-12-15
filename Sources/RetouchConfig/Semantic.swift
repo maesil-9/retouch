@@ -34,6 +34,7 @@ public enum Semantic: String, Codable, Sendable, CaseIterable {
     case agentAsk = "agent.ask"
     case agentWatch = "agent.watch"
     case agentFence = "agent.fence"
+    case focusWaitingAgent = "focus.waitingAgent"
     case none = "none"
 
     public var name: String {
@@ -72,10 +73,14 @@ public enum Semantic: String, Codable, Sendable, CaseIterable {
         case .agentAsk: String(localized: "물어보기")
         case .agentWatch: String(localized: "지켜보기")
         case .agentFence: String(localized: "울타리")
+        case .focusWaitingAgent: String(localized: "기다리는 에이전트로 가기")
         case .none: String(localized: "없음")
         }
     }
 
     /// 에이전트 안전 동작은 다른 제스처에 붙일 수 없다 (붙이면 승인 경로가 흐려진다)
     public var isAgent: Bool { rawValue.hasPrefix("agent.") }
+
+    /// 키나 클릭으로 바꾸지 않고 코어가 직접 하는 동작. 에이전트 안전 동작과 달리 아무 제스처에나 붙일 수 있다
+    public var handledByCore: Bool { isAgent || self == .focusWaitingAgent }
 }
