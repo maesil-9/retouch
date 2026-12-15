@@ -64,6 +64,8 @@ public final class CharacterRecognizer: @unchecked Sendable {
     /// 그리는 방향과 시작점을 따지지 않는 id
     static let orderFreeIDs: Set<String> = ["agent.cross", "agent.rect"]
     static let checkID = "agent.check"
+    /// ✓의 첫 팔이 내려간 높이가 긴 팔이 올라간 높이의 이 비율에 못 미치면 첫 팔이 짧은 ✓로 본다
+    static let clearCheckArmRatio: Float = 0.25
     /// 1위 거리에서 이만큼 안에 있는 id는 정확한 거리를 구하고 회전 보정을 한다
     static let refineWindow: Float = 0.05
     /// 회전 보정 반복 횟수 (ICP)
@@ -101,7 +103,8 @@ public final class CharacterRecognizer: @unchecked Sendable {
     /// nil only if the input is unusable (fewer than 2 points / zero length), or every candidate is excluded.
     /// Otherwise returns the best match with accepted=true/false.
     public func recognize(_ points: [SIMD2<Float>], minScore: Double = 0.80, minMargin: Double = 0.06,
-                          strictIDs: Set<String> = ["agent.check"], strictMinScore: Double = 0.88,
+                          strictIDs: Set<String> = ["agent.check"], strictMinScore: Double = 0.82,
+                          shortArmCheckMinScore: Double = 0.88,
                           excluded: Set<String> = []) -> RecognitionResult? {
         guard let stroke = InputStroke(points) else { return nil }
         lock.lock()
@@ -110,7 +113,11 @@ public final class CharacterRecognizer: @unchecked Sendable {
 
         let tooSmall = stroke.size < minimumSize
         func result(_ best: (id: String, score: Double), _ runner: (id: String, score: Double)?, reject: Bool) -> RecognitionResult {
-            let threshold = strictIDs.contains(best.id) ? strictMinScore : minScore
+            var threshold = strictIDs.contains(best.id) ? strictMinScore : minScore
+            // 첫 팔이 짧은 ✓는 / 위로에 갈고리가 붙은 획과 닮았다. 승인 패널에서는 / 위로가 빠지므로 더 높은 점수를 요구한다
+            if best.id == Self.checkID && strictIDs.contains(best.id) && stroke.checkArmRatio < Self.clearCheckArmRatio {
+                threshold = max(threshold, shortArmCheckMinScore)
+            }
             let runnerScore = runner?.score ?? 0
             let accepted = !reject && !tooSmall && best.score >= threshold && best.score - runnerScore >= minMargin
             return RecognitionResult(id: best.id, score: best.score, runnerUpID: runner?.id,

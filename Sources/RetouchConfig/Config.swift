@@ -74,6 +74,11 @@ public struct DrawingSettings: Codable, Sendable, Equatable {
     public var minScore: Double = 0.80
     public var minMargin: Double = 0.06
     public init() {}
+
+    /// ✓는 승인과 재개에 쓰이므로 일반 기준을 낮춰도 0.82 밑으로 내려가지 않는다
+    public var checkMinScore: Double { max(minScore, 0.82) }
+    /// 첫 팔이 아주 짧은 ✓ (/ 위로에 갈고리가 붙은 획과 구별이 어렵다)
+    public var shortArmCheckMinScore: Double { max(minScore, 0.88) }
 }
 
 public enum HumanFirst: String, Codable, Sendable, CaseIterable {

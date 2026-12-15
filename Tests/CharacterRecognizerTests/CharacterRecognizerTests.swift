@@ -199,26 +199,72 @@ struct AgentTests {
         #expect(shared.recognize(down, excluded: all) == nil)
     }
 
-    @Test("✓에는 더 높은 임계값이 적용된다")
+    @Test("✓는 0.82, 첫 팔이 짧은 ✓는 0.88을 넘어야 받아들인다")
     func strictThreshold() throws {
-        // 일부러 엉성하게 그린 ✓ 가운데 점수가 0.80 이상 0.88 미만이고 2위와 충분히 떨어진 것을 찾는다
+        // 일부러 엉성하게 그린 ✓를 점수 구간과 첫 팔 길이로 나눠 본다
         var rng = SeededRNG(seed: 51)
         var p = Perturbation()
         p.noise = 0.04
         p.rotationDegrees = 14
-        var found = 0
-        for _ in 0..<400 where found < 5 {
-            let pts = StrokeSynth.perturb(templates("agent.check")[found % 3].points, p, rng: &rng)
-            guard let r = shared.recognize(pts), r.id == "agent.check", (0.80..<0.88).contains(r.score),
-                  r.score - r.runnerUpScore >= 0.06, InputStroke(pts)?.checkShapeOK == true else { continue }
-            found += 1
-            #expect(!r.accepted)
-            let loose = try #require(shared.recognize(pts, strictIDs: []))
-            #expect(loose.id == "agent.check" && loose.accepted)
-            let lowered = try #require(shared.recognize(pts, strictMinScore: 0.80))
-            #expect(lowered.accepted)
+        let ts = templates("agent.check")
+        var below = 0, between = 0, shortArm = 0
+        for k in 0..<4000 where below < 5 || between < 5 || shortArm < 5 {
+            let pts = StrokeSynth.perturb(ts[k % ts.count].points, p, rng: &rng)
+            guard let r = shared.recognize(pts), r.id == "agent.check", r.score - r.runnerUpScore >= 0.06,
+                  let s = InputStroke(pts), s.checkShapeOK else { continue }
+            let clear = s.checkArmRatio >= CharacterRecognizer.clearCheckArmRatio
+            if clear && (0.80..<0.82).contains(r.score) {
+                // 일반 글자라면 받아들일 점수
+                below += 1
+                #expect(!r.accepted)
+                #expect(shared.recognize(pts, strictIDs: [])?.accepted == true)
+            } else if clear && (0.82..<0.88).contains(r.score) {
+                between += 1
+                #expect(r.accepted, "\(r)")
+            } else if !clear && (0.82..<0.88).contains(r.score) {
+                shortArm += 1
+                #expect(!r.accepted, "\(r)")
+                #expect(shared.recognize(pts, shortArmCheckMinScore: 0.82)?.accepted == true)
+            }
         }
-        #expect(found >= 3, "엉성한 ✓를 \(found)개만 찾음")
+        #expect(below >= 3 && between >= 3 && shortArm >= 3, "\(below) \(between) \(shortArm)")
+    }
+
+    @Test("자주 막히던 ✓ 버릇(가파른 긴 팔, 엉성한 꺾임)도 대부분 받아들인다")
+    func commonCheckHabits() {
+        var rng = SeededRNG(seed: 52)
+        let natural = Perturbation(scale: 0.8...1.4, rotationDegrees: 7, aspect: 0.88...1.12, noise: 0.025)
+        let sloppy = Perturbation(rotationDegrees: 12, aspect: 0.85...1.15, noise: 0.035)
+        func rate(_ xs: [[SIMD2<Float>]]) -> Double {
+            Double(xs.filter { shared.recognize($0).map { $0.accepted && $0.id == "agent.check" } ?? false }.count) / Double(xs.count)
+        }
+        let steep = (0..<200).map { _ in StrokeSynth.perturb([SIMD2(0, 0.35), SIMD2(0.18, 0), SIMD2(0.45, 1)], natural, rng: &rng) }
+        let ts = templates("agent.check")
+        let rough = (0..<300).map { k in StrokeSynth.perturb(ts[k % ts.count].points, sloppy, rng: &rng) }
+        #expect(rate(steep) >= 0.55, "\(rate(steep))")
+        #expect(rate(rough) >= 0.8, "\(rate(rough))")
+    }
+
+    @Test("기준을 낮춰도 승인 패널에서 갈고리 붙은 사선과 첫 팔이 아주 짧은 ✓는 예전만큼만 통과한다")
+    func relaxedCheckKeepsShortArmGuard() {
+        var rng = SeededRNG(seed: 53)
+        let sloppy = Perturbation(rotationDegrees: 12, aspect: 0.85...1.15, noise: 0.035)
+        let hooks = (0..<800).map { _ in
+            StrokeSynth.perturb([SIMD2(rng.uniform(0, 0.08), rng.uniform(0.04, 0.12)), SIMD2(0.1, 0), SIMD2(1, 1)], sloppy, rng: &rng)
+        }
+        let tiny = (0..<800).map { k in
+            StrokeSynth.perturb(Self.check(ratio: [0.06, 0.08, 0.1, 0.12][k % 4], endH: [0.9, 1.1, 1.3][k % 3]), sloppy, rng: &rng)
+        }
+        for set in [hooks, tiny] {
+            func passed(_ strict: Double) -> Int {
+                set.filter { x in
+                    shared.recognize(x, strictMinScore: strict, excluded: Self.approvalExclusions).map { $0.accepted && $0.id == "agent.check" } ?? false
+                }.count
+            }
+            let now = passed(0.82), before = passed(0.88)
+            #expect(now <= before + 1, "\(now) / 예전 \(before)")
+            #expect(Double(now) / Double(set.count) < 0.015, "\(now)")
+        }
     }
 
     @Test("거꾸로 그린 ✓(오른쪽 위에서 시작)는 승인되지 않는다")

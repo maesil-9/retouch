@@ -2538,12 +2538,12 @@
         }
       }
     },
-    "기준을 높이면 애매한 글씨는 실행하지 않습니다. ✓는 이 값과 상관없이 더 높은 기준을 씁니다." : {
+    "기준을 높이면 애매한 글씨는 실행하지 않습니다. ✓는 승인에 쓰이므로 이 값을 낮춰도 0.82 밑으로 내려가지 않고, 첫 팔이 아주 짧은 ✓는 0.88을 씁니다." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A higher threshold skips ambiguous drawings. ✓ always uses a stricter threshold, regardless of this value."
+            "value" : "A higher threshold skips ambiguous drawings. Because ✓ approves things, its threshold never goes below 0.82 even if you lower this value, and a ✓ with a very short first arm needs 0.88."
           }
         }
       }

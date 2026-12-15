@@ -21,6 +21,16 @@ struct ConfigDecodeTests {
         #expect(c.drawing.minMargin == DrawingSettings().minMargin)
     }
 
+    @Test("✓ 기준은 일반 기준을 따라 올라가지만 0.82, 첫 팔이 짧은 ✓는 0.88 밑으로 내려가지 않는다")
+    func checkThresholdsFollowMinScore() {
+        var d = DrawingSettings()
+        #expect(d.checkMinScore == 0.82 && d.shortArmCheckMinScore == 0.88)
+        d.minScore = 0.65
+        #expect(d.checkMinScore == 0.82 && d.shortArmCheckMinScore == 0.88)
+        d.minScore = 0.9
+        #expect(d.checkMinScore == 0.9 && d.shortArmCheckMinScore == 0.9)
+    }
+
     @Test func partialAdvancedParams() throws {
         let c = try RetouchConfiguration.decode(Data(#"{"advanced": {"params": {"tapMax": 0.2}}}"#.utf8))
         #expect(c.advanced.params?.tapMax == 0.2)

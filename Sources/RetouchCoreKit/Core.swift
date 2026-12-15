@@ -396,7 +396,8 @@ public final class Core: NSObject {
         // 승인 패널이 떠 있으면 ✓와 비슷한 획의 원래 동작을 꺼 둔다
         let excluded: Set<String> = approvals.visible ? ["char.V", "stroke.slashUp", "char.L"] : []
         let r = recognizer.recognize(e.stroke, minScore: config.drawing.minScore, minMargin: config.drawing.minMargin,
-                                     excluded: excluded)
+                                     strictMinScore: config.drawing.checkMinScore,
+                                     shortArmCheckMinScore: config.drawing.shortArmCheckMinScore, excluded: excluded)
         if config.advanced.debugLogging { saveStroke(e, r) }
         guard let r, r.accepted else {
             overlays.endTrail(accepted: false)
