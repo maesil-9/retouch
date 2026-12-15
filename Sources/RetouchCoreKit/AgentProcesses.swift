@@ -192,6 +192,17 @@ final class AgentProcesses {
         return args.joined(separator: " ")
     }
 
+    /// 작업 폴더. 같은 사용자의 프로세스만 읽힌다
+    static func workingDirectory(_ pid: pid_t) -> String? {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard pid > 0, proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        let path = withUnsafeBytes(of: info.pvi_cdir.vip_path) { raw in
+            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return path.isEmpty ? nil : path
+    }
+
     static func children(of pid: pid_t) -> [pid_t] {
         var buf = [pid_t](repeating: 0, count: 512)
         let n = proc_listchildpids(pid, &buf, Int32(buf.count * MemoryLayout<pid_t>.size))

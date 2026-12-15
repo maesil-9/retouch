@@ -675,16 +675,6 @@
         }
       }
     },
-    "%@에게 보내기" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send to %@"
-          }
-        }
-      }
-    },
     "%@에게 보냄" : {
       "localizations" : {
         "en" : {
@@ -919,6 +909,28 @@
         }
       }
     },
+    "%lld분 전 움직임" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "active %lld minute ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "active %lld minutes ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld분 허용" : {
       "localizations" : {
         "en" : {
@@ -975,6 +987,28 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld시간 %2$lld분"
+          }
+        }
+      }
+    },
+    "%lld시간 전 움직임" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "active %lld hour ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "active %lld hours ago"
+                }
+              }
+            }
           }
         }
       }
@@ -1038,6 +1072,28 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Denies in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld초 뒤 저절로 닫힙니다" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Closes by itself in %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Closes by itself in %lld seconds"
                 }
               }
             }
@@ -2285,16 +2341,6 @@
         }
       }
     },
-    "값: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Value: %@"
-          }
-        }
-      }
-    },
     "값이 없습니다" : {
       "localizations" : {
         "en" : {
@@ -2511,6 +2557,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Advanced"
+          }
+        }
+      }
+    },
+    "고른 에이전트만 30초 안에 한 번 가져갈 수 있습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the agent you choose can take it, once, within 30 seconds"
           }
         }
       }
@@ -4703,6 +4759,16 @@
         }
       }
     },
+    "방금 움직임" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "active just now"
+          }
+        }
+      }
+    },
     "방금 인식: %@. 다음 탭을 해 보세요." : {
       "localizations" : {
         "en" : {
@@ -4769,6 +4835,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not found in bundle"
+          }
+        }
+      }
+    },
+    "보낼 것" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WHAT"
+          }
+        }
+      }
+    },
+    "보낼 곳" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SEND TO"
           }
         }
       }
@@ -5631,22 +5717,12 @@
         }
       }
     },
-    "스크린샷 없음 (화면 기록 권한이 없거나 꺼 둠)" : {
+    "스크린샷 없음 · 화면 기록 권한이 없거나 꺼 둠" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No screenshot (no Screen Recording permission, or turned off)"
-          }
-        }
-      }
-    },
-    "스크린샷: 커서 주변" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Screenshot: around the cursor"
+            "value" : "No screenshot · Screen Recording is off or not allowed"
           }
         }
       }
@@ -6163,6 +6239,16 @@
         }
       }
     },
+    "알 수 없는 앱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown app"
+          }
+        }
+      }
+    },
     "알 수 없는 이스케이프" : {
       "localizations" : {
         "en" : {
@@ -6339,16 +6425,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add App…"
-          }
-        }
-      }
-    },
-    "앱: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App: %@"
           }
         }
       }
@@ -6995,12 +7071,12 @@
         }
       }
     },
-    "연결된 에이전트가 없습니다 (MCP)" : {
+    "연결된 에이전트가 없습니다. 설정 > 에이전트에서 Claude Code를 연결하세요." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No connected agents (MCP)"
+            "value" : "No agent is connected. Connect Claude Code in Settings > Agents."
           }
         }
       }
@@ -7295,18 +7371,12 @@
         }
       }
     },
-    "요소: %@ %@" : {
+    "요소" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Element: %@ %@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "요소: %1$@ %2$@"
+            "value" : "Element"
           }
         }
       }
@@ -7583,12 +7653,12 @@
         }
       }
     },
-    "이거를 에이전트에게 보낼까요?" : {
+    "이거를 보낼까요?" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send this to an agent?"
+            "value" : "Send this?"
           }
         }
       }
@@ -8589,16 +8659,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resize ↔ move window"
-          }
-        }
-      }
-    },
-    "창: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Window: %@"
           }
         }
       }
@@ -9633,12 +9693,12 @@
         }
       }
     },
-    "페이지에서 온 글은 '신뢰할 수 없는 내용'으로 표시해 보냅니다. 고른 에이전트만 30초 안에 한 번 가져갈 수 있습니다." : {
+    "페이지 글은 '신뢰할 수 없는 내용'으로 표시해 보냄" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Text from the page is sent marked as \"untrusted content\". Only the chosen agent can fetch it, once, within 30 seconds."
+            "value" : "Page text is sent marked as untrusted content"
           }
         }
       }

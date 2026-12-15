@@ -824,7 +824,8 @@ public final class Core: NSObject {
                 ctx.screenshotPNG = png?.base64EncodedString()
                 self.processes.prune()
                 let targets = self.mcpClients.filter { AgentProcesses.alive($0.key) }.map { pid, name in
-                    (name: name, send: { [weak self] in
+                    Overlays.PointTarget(name: name, folder: AgentProcesses.workingDirectory(pid).map(ApprovalContent.abbreviate),
+                                         lastActive: [self.agentLastHook[pid], self.channelSeen[pid]].compactMap { $0 }.max(), send: { [weak self] in
                         guard let self else { return }
                         self.pointed = (ctx, pid, Date().addingTimeInterval(30))
                         // 채널을 켠 Claude Code 세션이면 바로 받는다. 아니면 30초 안에 get_pointed_context로 가져간다
@@ -833,7 +834,7 @@ public final class Core: NSObject {
                         self.audit("point_shared", ["to": name, "app": ctx.bundleID ?? "", "url": ctx.url ?? "",
                                                     "channel": live ? "yes" : "no"])
                     })
-                }
+                }.sorted { ($0.lastActive ?? .distantPast) > ($1.lastActive ?? .distantPast) }
                 self.overlays.showPoint(ctx, imageData: png, targets: targets, cancel: {})
             }
         }

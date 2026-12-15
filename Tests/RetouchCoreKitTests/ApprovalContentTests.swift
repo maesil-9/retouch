@@ -119,4 +119,15 @@ struct ApprovalContentTests {
         #expect(big.frame.height <= 600 && big.frame.height > small.frame.height)
     }
 
+    @Test func sendPanelOrdersAndLabelsTargets() {
+        let now = Date()
+        let t = Overlays.PointTarget(name: "Claude Code", folder: "~/code/a", lastActive: now.addingTimeInterval(-125), send: {})
+        #expect(Overlays.targetTitle(t, now: now).string == "Claude Code   ~/code/a   ·   2분 전 움직임")
+        #expect(Overlays.activityText(now.addingTimeInterval(-5), now: now) == "방금 움직임")
+        let ctx = PointedContext(app: "Safari", bundleID: nil, windowTitle: "T", element: .init(role: "AXLink", label: "Go\u{202E}", value: nil),
+                                 url: "https://a.example/x", screenshotPNG: nil)
+        #expect(Overlays.pointInfo(ctx).string.contains("⟨U+202E⟩"))
+        #expect(Overlays.pointChips(ctx, hasImage: false).count == 2)
+        #expect(AgentProcesses.workingDirectory(getpid()) == FileManager.default.currentDirectoryPath)
+    }
 }

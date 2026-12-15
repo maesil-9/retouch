@@ -635,99 +635,195 @@ final class Overlays {
     // MARK: 이거 (가리킨 것 보내기)
 
     private var pointPanel: OverlayPanel?
-    private var pointTargets: [(String, () -> Void)] = []
+    /// '이거'를 보낼 곳
+    struct PointTarget {
+        var name: String
+        /// 그 에이전트의 작업 폴더 (~로 줄인 것)
+        var folder: String?
+        /// 마지막으로 훅이나 채널로 움직인 때
+        var lastActive: Date?
+        var send: () -> Void
+    }
 
-    func showPoint(_ ctx: PointedContext, imageData: Data?, targets: [(name: String, send: () -> Void)], cancel: @escaping () -> Void) {
+    private var pointTargets: [PointTarget] = []
+    private var pointCancelAction: (() -> Void)?
+    private var pointTimeout: DispatchWorkItem?
+    /// 보내기 패널을 저절로 닫는 시간
+    static let pointPanelSeconds: Double = 45
+
+    /// 보낼 것(가리킨 앱, 요소, 주소, 스크린샷)과 보낼 곳(최근에 움직인 세션부터)을 보이고 사람이 고르게 한다
+    func showPoint(_ ctx: PointedContext, imageData: Data?, targets: [PointTarget], cancel: @escaping () -> Void) {
         hidePoint()
         guard !muted else { return }
         let p = appKitPoint(CGEvent(source: nil)?.location ?? .zero)
-        let size = CGSize(width: 440, height: imageData == nil ? 230 : 380)
+        pointTargets = targets
+        pointCancelAction = cancel
+        let view = Self.pointView(ctx, image: imageData.flatMap { NSImage(data: $0) }, targets: targets, target: self,
+                                  choose: #selector(pointChosen(_:)), cancel: #selector(pointCancel(_:)))
+        let size = view.frame.size
         var frame = CGRect(x: p.x + 20, y: p.y - size.height - 20, width: size.width, height: size.height)
         if let s = screen(containing: p)?.visibleFrame {
             frame.origin.x = min(max(frame.minX, s.minX + 8), s.maxX - size.width - 8)
             frame.origin.y = min(max(frame.minY, s.minY + 8), s.maxY - size.height - 8)
         }
         let panel = OverlayPanel(frame: frame, level: Levels.hud, mouse: true)
-        let fx = NSVisualEffectView(frame: CGRect(origin: .zero, size: size))
-        fx.material = .popover
-        fx.state = .active
-        fx.wantsLayer = true
-        fx.layer?.cornerRadius = 12
-
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
-        stack.frame = fx.bounds
-        stack.autoresizingMask = [.width, .height]
-        let title = NSTextField(labelWithString: String(localized: "이거를 에이전트에게 보낼까요?"))
-        title.font = .systemFont(ofSize: 14, weight: .bold)
-        stack.addArrangedSubview(title)
-        var info: [String] = []
-        if let a = ctx.app { info.append(String(localized: "앱: \(a)")) }
-        if let w = ctx.windowTitle, !w.isEmpty { info.append(String(localized: "창: \(w)")) }
-        if let e = ctx.element {
-            let role = e.role ?? "?"
-            let label = e.label ?? ""
-            info.append(String(localized: "요소: \(role) \(label)"))
-        }
-        if let v = ctx.element?.value, !v.isEmpty {
-            let shown = String(v.prefix(160))
-            info.append(String(localized: "값: \(shown)"))
-        }
-        if let u = ctx.url { info.append("URL: \(u)") }
-        info.append(imageData == nil ? String(localized: "스크린샷 없음 (화면 기록 권한이 없거나 꺼 둠)") : String(localized: "스크린샷: 커서 주변"))
-        let text = NSTextField(wrappingLabelWithString: info.joined(separator: "\n"))
-        text.font = .systemFont(ofSize: 11.5)
-        text.preferredMaxLayoutWidth = size.width - 32
-        stack.addArrangedSubview(text)
-        if let d = imageData, let img = NSImage(data: d) {
-            let iv = NSImageView(image: img)
-            iv.imageScaling = .scaleProportionallyDown
-            iv.translatesAutoresizingMaskIntoConstraints = false
-            iv.heightAnchor.constraint(equalToConstant: 140).isActive = true
-            iv.widthAnchor.constraint(equalToConstant: size.width - 32).isActive = true
-            stack.addArrangedSubview(iv)
-        }
-        let note = NSTextField(labelWithString: String(localized: "페이지에서 온 글은 '신뢰할 수 없는 내용'으로 표시해 보냅니다. 고른 에이전트만 30초 안에 한 번 가져갈 수 있습니다."))
-        note.font = .systemFont(ofSize: 10)
-        note.textColor = .secondaryLabelColor
-        note.lineBreakMode = .byWordWrapping
-        note.preferredMaxLayoutWidth = size.width - 32
-        stack.addArrangedSubview(note)
-        let row = NSStackView()
-        row.orientation = .horizontal
-        row.spacing = 8
-        pointTargets = targets.map { ($0.name, $0.send) }
-        if targets.isEmpty {
-            let none = NSTextField(labelWithString: String(localized: "연결된 에이전트가 없습니다 (MCP)"))
-            none.textColor = .secondaryLabelColor
-            row.addArrangedSubview(none)
-        }
-        for (i, t) in targets.enumerated() {
-            let b = NSButton(title: String(localized: "\(t.name)에게 보내기"), target: self, action: #selector(pointChosen(_:)))
-            b.tag = i
-            b.bezelStyle = .rounded
-            row.addArrangedSubview(b)
-        }
-        let c = NSButton(title: String(localized: "취소"), target: self, action: #selector(pointCancel(_:)))
-        c.bezelStyle = .rounded
-        row.addArrangedSubview(c)
-        pointCancelAction = cancel
-        stack.addArrangedSubview(row)
-        fx.addSubview(stack)
-        panel.contentView?.addSubview(fx)
+        panel.appearance = PanelKit.appearance
+        panel.hasShadow = true
+        panel.contentView?.addSubview(view)
         panel.orderFrontRegardless()
         pointPanel = panel
+        // 잊고 둔 패널이 화면에 남지 않게
+        let work = DispatchWorkItem { [weak self] in
+            self?.pointCancelAction?()
+            self?.hidePoint()
+        }
+        pointTimeout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pointPanelSeconds, execute: work)
     }
 
-    private var pointCancelAction: (() -> Void)?
+    /// 보내기 패널의 내용. 창에 올리지 않고도 만들 수 있게 따로 둔다
+    static func pointView(_ ctx: PointedContext, image: NSImage?, targets: [PointTarget], target: AnyObject?,
+                          choose: Selector?, cancel: Selector?, now: Date = Date()) -> NSView {
+        let width: CGFloat = 520
+        let p = PanelKit.padding
+        let inner = width - 2 * p
+
+        // 보낼 것: 스크린샷 왼쪽, 글 오른쪽
+        let info = pointInfo(ctx)
+        let imageWidth: CGFloat = image == nil ? 0 : 168
+        let textWidth = inner - 28 - (image == nil ? 0 : imageWidth + 14)
+        let textHeight = ceil(info.boundingRect(with: NSSize(width: textWidth, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+        let whatHeight = CardView.titleHeight + max(image == nil ? 0 : 108, textHeight) + 14
+        let rowHeight: CGFloat = 34
+        let whereHeight = CardView.titleHeight + CGFloat(max(targets.count, 1)) * rowHeight + 8
+        let chips = pointChips(ctx, hasImage: image != nil)
+        let footer: CGFloat = 54
+        let height = 70 + (chips.isEmpty ? 0 : 30) + whatHeight + 10 + whereHeight + footer
+
+        let root = PanelKit.surface(size: CGSize(width: width, height: height), tone: .send)
+        PanelKit.header(in: root, tone: .send, symbol: "hand.point.up.left.fill", title: String(localized: "이거를 보낼까요?"),
+                        subtitle: String(localized: "고른 에이전트만 30초 안에 한 번 가져갈 수 있습니다"))
+        var top = height - 70
+        if !chips.isEmpty {
+            PanelKit.chipRow(chips, in: root, x: p, y: top - 22, maxWidth: inner)
+            top -= 30
+        }
+
+        let what = CardView(frame: CGRect(x: p, y: top - whatHeight, width: inner, height: whatHeight))
+        what.title = String(localized: "보낼 것")
+        root.addSubview(what)
+        var tx: CGFloat = 14
+        if let image {
+            let iv = NSImageView(frame: CGRect(x: 14, y: 10, width: imageWidth, height: 108))
+            iv.image = image
+            iv.imageScaling = .scaleProportionallyUpOrDown
+            iv.wantsLayer = true
+            iv.layer?.cornerRadius = 8
+            iv.layer?.masksToBounds = true
+            what.addSubview(iv)
+            tx += imageWidth + 14
+        }
+        let text = NSTextField(labelWithAttributedString: info)
+        text.maximumNumberOfLines = 0
+        text.lineBreakMode = .byWordWrapping
+        text.preferredMaxLayoutWidth = textWidth
+        text.frame = CGRect(x: tx, y: whatHeight - CardView.titleHeight - textHeight - 2, width: textWidth, height: textHeight)
+        what.addSubview(text)
+        top -= whatHeight + 10
+
+        let dest = CardView(frame: CGRect(x: p, y: top - whereHeight, width: inner, height: whereHeight))
+        dest.title = String(localized: "보낼 곳")
+        root.addSubview(dest)
+        if targets.isEmpty {
+            let none = PanelKit.label(String(localized: "연결된 에이전트가 없습니다. 설정 > 에이전트에서 Claude Code를 연결하세요."), size: 12.5, color: PanelKit.secondary)
+            none.frame = CGRect(x: 14, y: 10, width: inner - 28, height: 20)
+            dest.addSubview(none)
+        }
+        for (i, t) in targets.enumerated() {
+            let b = NSButton(title: "", target: target, action: choose)
+            b.tag = i
+            b.bezelStyle = .rounded
+            b.controlSize = .large
+            b.alignment = .left
+            b.attributedTitle = targetTitle(t, now: now)
+            if i == 0 { b.bezelColor = .systemPurple }
+            b.frame = CGRect(x: 10, y: whereHeight - CardView.titleHeight - CGFloat(i + 1) * rowHeight + 2, width: inner - 20, height: 30)
+            dest.addSubview(b)
+        }
+
+        let note = PanelKit.label(String(localized: "\(Int(pointPanelSeconds))초 뒤 저절로 닫힙니다"), size: 11, color: PanelKit.secondary)
+        note.frame = CGRect(x: p, y: 20, width: inner - 120, height: 16)
+        root.addSubview(note)
+        let c = NSButton(title: String(localized: "취소"), target: target, action: cancel)
+        c.bezelStyle = .rounded
+        c.controlSize = .large
+        c.frame = CGRect(x: width - p - 100, y: 14, width: 100, height: 30)
+        root.addSubview(c)
+        return root
+    }
+
+    /// 보낼 것의 글: 앱과 창, 요소, 값, 주소. 페이지에서 온 글이므로 보이지 않는 글자를 드러낸다
+    static func pointInfo(_ ctx: PointedContext) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let strong: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13.5, weight: .semibold), .foregroundColor: PanelKit.text]
+        let plain: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: NSColor.white.withAlphaComponent(0.85)]
+        let key: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11.5, weight: .semibold), .foregroundColor: PanelKit.tertiary]
+        func row(_ k: String, _ v: NSAttributedString) {
+            if out.length > 0 { out.append(NSAttributedString(string: "\n")) }
+            out.append(NSAttributedString(string: k + "  ", attributes: key))
+            out.append(v)
+        }
+        let app = Visible.reveal(ctx.app ?? String(localized: "알 수 없는 앱"), limit: 60)
+        out.append(NSAttributedString(string: app, attributes: strong))
+        if let w = ctx.windowTitle, !w.isEmpty {
+            out.append(NSAttributedString(string: "  —  " + Visible.reveal(w, limit: 120), attributes: plain))
+        }
+        if let e = ctx.element {
+            let what = [e.role, e.label].compactMap { $0 }.filter { !$0.isEmpty }.map { Visible.reveal($0, limit: 80) }.joined(separator: " · ")
+            if !what.isEmpty { row(String(localized: "요소"), NSAttributedString(string: what, attributes: plain)) }
+            if let v = e.value, !v.isEmpty {
+                row(String(localized: "값"), NSAttributedString(string: "“" + Visible.reveal(v, limit: 160) + "”", attributes: ApprovalContent.Style.mono))
+            }
+        }
+        if let u = ctx.url {
+            let shown = ApprovalContent.url(u).mutableCopy() as! NSMutableAttributedString
+            if shown.string.hasSuffix("\n") { shown.deleteCharacters(in: NSRange(location: shown.length - 1, length: 1)) }
+            row(String(localized: "주소"), shown)
+        }
+        return out
+    }
+
+    static func pointChips(_ ctx: PointedContext, hasImage: Bool) -> [Chip] {
+        var out: [Chip] = []
+        if ctx.url != nil {
+            out.append(Chip(text: String(localized: "페이지 글은 '신뢰할 수 없는 내용'으로 표시해 보냄"), color: .systemYellow, symbol: "shield.lefthalf.filled"))
+        }
+        if !hasImage {
+            out.append(Chip(text: String(localized: "스크린샷 없음 · 화면 기록 권한이 없거나 꺼 둠"), color: .systemGray, symbol: "eye.slash"))
+        }
+        return out
+    }
+
+    /// 단추 글: 이름, 작업 폴더, 마지막으로 움직인 때
+    static func targetTitle(_ t: PointTarget, now: Date) -> NSAttributedString {
+        let out = NSMutableAttributedString(string: t.name, attributes: [.font: NSFont.systemFont(ofSize: 13.5, weight: .semibold), .foregroundColor: NSColor.white])
+        let dim: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: NSColor.white.withAlphaComponent(0.72)]
+        if let f = t.folder { out.append(NSAttributedString(string: "   " + Visible.reveal(f, limit: 60), attributes: dim)) }
+        if let a = t.lastActive { out.append(NSAttributedString(string: "   ·   " + activityText(a, now: now), attributes: dim)) }
+        return out
+    }
+
+    static func activityText(_ d: Date, now: Date) -> String {
+        let s = max(0, now.timeIntervalSince(d))
+        if s < 60 { return String(localized: "방금 움직임") }
+        if s < 3600 { return String(localized: "\(Int(s / 60))분 전 움직임") }
+        return String(localized: "\(Int(s / 3600))시간 전 움직임")
+    }
 
     @objc private func pointChosen(_ sender: NSButton) {
         guard pointTargets.indices.contains(sender.tag) else { return }
         // 합성 클릭은 EventGate가 Retouch를 겨냥한 입력으로 보고 버린다. 여기까지 온 클릭은 사람의 것이다
-        pointTargets[sender.tag].1()
+        pointTargets[sender.tag].send()
         hidePoint()
     }
 
@@ -737,9 +833,12 @@ final class Overlays {
     }
 
     func hidePoint() {
+        pointTimeout?.cancel()
+        pointTimeout = nil
         pointPanel?.orderOut(nil)
         pointPanel = nil
         pointTargets = []
+        pointCancelAction = nil
     }
 }
 
