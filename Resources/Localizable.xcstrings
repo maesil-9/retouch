@@ -1,26 +1,6 @@
 {
   "sourceLanguage" : "ko",
   "strings" : {
-    "    에이전트  %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "    Agent    %@"
-          }
-        }
-      }
-    },
-    "    작업 폴더  %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "    Folder   %@"
-          }
-        }
-      }
-    },
     "  - Codex CLI, Grok Build, Antigravity CLI 설정에 넣은 Retouch 훅과 MCP 서버" : {
       "localizations" : {
         "en" : {
@@ -47,6 +27,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "  - The Retouch hook in ~/.claude/settings.json"
+          }
+        }
+      }
+    },
+    "  …%lld줄 더" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "  …%lld more line"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "  …%lld more lines"
+                }
+              }
+            }
           }
         }
       }
@@ -133,6 +135,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ (팀 %2$@)"
+          }
+        }
+      }
+    },
+    "%@ · ✓ 한 번으로 모두 허용, X 한 번으로 모두 거부" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · One ✓ allows all, one X denies all"
           }
         }
       }
@@ -1011,6 +1023,50 @@
         }
       }
     },
+    "%lld초 뒤 거부합니다" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Denies in %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Denies in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld초 뒤 패널만 내립니다" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Panel closes in %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Panel closes in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "(비밀번호 칸, 가림)" : {
       "localizations" : {
         "en" : {
@@ -1360,6 +1416,16 @@
         }
       }
     },
+    "MCP 도구를 쓰려고 합니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to use an MCP tool"
+          }
+        }
+      }
+    },
     "MCP 등록을 지우지 못했습니다: %@" : {
       "localizations" : {
         "en" : {
@@ -1406,6 +1472,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Removed the MCP server registration."
+          }
+        }
+      }
+    },
+    "MCP 서버와 도구" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP SERVER AND TOOL"
           }
         }
       }
@@ -2013,6 +2089,50 @@
     "• %@" : {
       "shouldTranslate" : false
     },
+    "…%lld줄 더" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "…%lld more line"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "…%lld more lines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "…고칠 곳 %lld개 더" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "…%lld more edit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "…%lld more edits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "→ %@" : {
       "shouldTranslate" : false
     },
@@ -2101,6 +2221,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "✓ and X can't be turned off because they are the only way to resume, approve, and deny by hand. Draw ✓, X, and the question mark in drawing posture (two fingers spread wide)."
+          }
+        }
+      }
+    },
+    "✓와 함께 적용" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APPLY WITH ✓"
           }
         }
       }
@@ -2211,6 +2341,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The panel stays hidden for 5 seconds after a denial"
+          }
+        }
+      }
+    },
+    "검색어" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QUERY"
           }
         }
       }
@@ -2441,6 +2581,22 @@
         }
       }
     },
+    "고칠 곳 %lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EDIT %lld OF %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "고칠 곳 %1$lld/%2$lld"
+          }
+        }
+      }
+    },
     "곧은 선으로 보입니다. 곧은 선은 방향 획으로 읽습니다" : {
       "localizations" : {
         "en" : {
@@ -2551,16 +2707,6 @@
         }
       }
     },
-    "권한 확인" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "permission prompt"
-          }
-        }
-      }
-    },
     "권한이 없으면 인식은 해도 동작을 보내지 못합니다." : {
       "localizations" : {
         "en" : {
@@ -2577,6 +2723,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Other MCP Clients"
+          }
+        }
+      }
+    },
+    "그 밖의 인자" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTHER ARGUMENTS"
           }
         }
       }
@@ -3123,6 +3279,26 @@
         }
       }
     },
+    "노트북" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NOTEBOOK"
+          }
+        }
+      }
+    },
+    "노트북을 고치려고 합니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to edit a notebook"
+          }
+        }
+      }
+    },
     "녹화" : {
       "localizations" : {
         "en" : {
@@ -3519,16 +3695,6 @@
         }
       }
     },
-    "도구      %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tool      %@"
-          }
-        }
-      }
-    },
     "도구 이름과 인자 패턴을 함께 쓰세요. 예: Bash(npm test:*). 도구를 통째로 넣을 수는 없습니다" : {
       "localizations" : {
         "en" : {
@@ -3575,6 +3741,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invalid tool name: %@"
+          }
+        }
+      }
+    },
+    "도구를 쓰려고 합니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to use a tool"
           }
         }
       }
@@ -4175,12 +4351,32 @@
         }
       }
     },
+    "명령" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "COMMAND"
+          }
+        }
+      }
+    },
     "명령: %@ hook pre-tool-use" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Command: %@ hook pre-tool-use"
+          }
+        }
+      }
+    },
+    "명령을 실행하려고 합니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to run a command"
           }
         }
       }
@@ -4231,6 +4427,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All off"
+          }
+        }
+      }
+    },
+    "모두 바꾸기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace all"
           }
         }
       }
@@ -4467,6 +4673,16 @@
         }
       }
     },
+    "바뀌는 줄" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CHANGED LINES"
+          }
+        }
+      }
+    },
     "받음" : {
       "localizations" : {
         "en" : {
@@ -4503,6 +4719,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unclosed array"
+          }
+        }
+      }
+    },
+    "백그라운드로 실행" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs in background"
           }
         }
       }
@@ -4825,6 +5051,16 @@
         }
       }
     },
+    "새 내용" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NEW CONTENT"
+          }
+        }
+      }
+    },
     "새 장치" : {
       "localizations" : {
         "en" : {
@@ -4871,6 +5107,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reload"
+          }
+        }
+      }
+    },
+    "샌드박스 밖에서 실행" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs outside the sandbox"
           }
         }
       }
@@ -5785,6 +6031,28 @@
         }
       }
     },
+    "쓸 내용 · %lld줄" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "CONTENT · %lld LINE"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "CONTENT · %lld LINES"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "아래 목록에 맞는 요청은 자동 승인 중에도 승인 패널에 띄워 ✓를 받습니다" : {
       "localizations" : {
         "en" : {
@@ -6225,16 +6493,6 @@
         }
       }
     },
-    "에이전트  %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agent     %@"
-          }
-        }
-      }
-    },
     "에이전트 멈추기" : {
       "localizations" : {
         "en" : {
@@ -6475,16 +6733,6 @@
         }
       }
     },
-    "에이전트가 권한을 묻습니다" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "An agent is asking for permission"
-          }
-        }
-      }
-    },
     "에이전트가 기다립니다" : {
       "localizations" : {
         "en" : {
@@ -6517,16 +6765,6 @@
         }
       }
     },
-    "에이전트가 도구를 쓰려고 합니다" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The agent wants to use a tool"
-          }
-        }
-      }
-    },
     "에이전트가 멈춘 동안에는 제거할 수 없습니다. 먼저 트랙패드 ✓나 Touch ID로 재개하세요. 그대로 지우면 정지한 프로세스가 깨어나지 않습니다." : {
       "localizations" : {
         "en" : {
@@ -6543,6 +6781,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The agent is frozen. Resume with ✓, then quit"
+          }
+        }
+      }
+    },
+    "에이전트가 붙인 설명" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "THE AGENT'S DESCRIPTION"
           }
         }
       }
@@ -6573,6 +6821,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agents can take control. You can freeze them at any time."
+          }
+        }
+      }
+    },
+    "에이전트가 페이지에서 찾을 것" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WHAT THE AGENT WILL LOOK FOR"
           }
         }
       }
@@ -6633,6 +6891,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agents resumed"
+          }
+        }
+      }
+    },
+    "에이전트의 권한 확인" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent permission prompt"
           }
         }
       }
@@ -7133,6 +7401,26 @@
         }
       }
     },
+    "웹 페이지를 가져오려고 합니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to fetch a web page"
+          }
+        }
+      }
+    },
+    "웹을 검색하려고 합니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to search the web"
+          }
+        }
+      }
+    },
     "위 내용을 관리자 권한으로 /Library/Application Support/ClaudeCode/managed-settings.json에 넣으세요." : {
       "localizations" : {
         "en" : {
@@ -7357,6 +7645,16 @@
         }
       }
     },
+    "이미 있는 파일을 덮어씀" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overwrites an existing file"
+          }
+        }
+      }
+    },
     "이미 저장한 내 글씨 %lld개에 더합니다. 글자마다 최근 %lld개까지 남깁니다." : {
       "localizations" : {
         "en" : {
@@ -7533,12 +7831,32 @@
         }
       }
     },
+    "인자" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ARGUMENTS"
+          }
+        }
+      }
+    },
     "인자 (훅이 준 그대로)" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arguments (exactly as the hook passed them)"
+          }
+        }
+      }
+    },
+    "인자 없음" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No arguments"
           }
         }
       }
@@ -7713,12 +8031,12 @@
         }
       }
     },
-    "작업 폴더  %@" : {
+    "작업 폴더 밖" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Directory %@"
+            "value" : "Outside the working folder"
           }
         }
       }
@@ -7971,6 +8289,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't create the snippet"
+          }
+        }
+      }
+    },
+    "주소" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ADDRESS"
           }
         }
       }
@@ -8467,16 +8795,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add"
-          }
-        }
-      }
-    },
-    "출처      에이전트의 권한 확인 창" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Source     The agent's permission prompt"
           }
         }
       }
@@ -9245,6 +9563,46 @@
         }
       }
     },
+    "파일" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FILE"
+          }
+        }
+      }
+    },
+    "파일을 고치려고 합니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to edit a file"
+          }
+        }
+      }
+    },
+    "파일을 쓰려고 합니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to write a file"
+          }
+        }
+      }
+    },
+    "파일을 읽으려고 합니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to read a file"
+          }
+        }
+      }
+    },
     "파일을 직접 고쳐도 바로 반영됩니다. 다만 에이전트 설정과 앱 실행, URL, 단축어, 스크립트 동작은 트랙패드에 ✓를 그려 확인해야 적용됩니다." : {
       "localizations" : {
         "en" : {
@@ -9421,22 +9779,12 @@
         }
       }
     },
-    "항상 묻기  %@ (자동 승인 중에도 묻습니다)" : {
+    "항상 묻기 · %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask list  %@ (asked even during auto-approve)"
-          }
-        }
-      }
-    },
-    "항상 묻기 %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "always ask %@"
+            "value" : "Always ask · %@"
           }
         }
       }
@@ -9451,22 +9799,12 @@
         }
       }
     },
-    "허용 목록  %@" : {
+    "허용 목록 · %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Matched   %@"
-          }
-        }
-      }
-    },
-    "허용 목록 %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "allow list %@"
+            "value" : "Allow list · %@"
           }
         }
       }

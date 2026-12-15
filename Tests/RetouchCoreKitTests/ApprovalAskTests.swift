@@ -29,7 +29,8 @@ struct ApprovalAlwaysAskTests {
         #expect(hows["B"] == nil)
         let b = try #require(q.current)
         #expect(b.request.toolName == "B" && b.askedDuringAuto && b.alwaysAsk == "Bash(git push:*)")
-        #expect(Overlays.approvalBody([b]).contains("Bash(git push:*)"))
+        #expect(ApprovalContent.chips(b).contains { $0.strong && $0.text.contains("Bash(git push:*)") })
+        #expect(ApprovalContent.tone(b) == .alert)
     }
 
     @Test func requestsDuringAutoApproveAreMarked() throws {
@@ -46,7 +47,7 @@ struct ApprovalAlwaysAskTests {
         let r = ApprovalQueue()
         _ = r.submit(request("C"), agent: "a", agentPID: 10, matched: "m", alwaysAsk: "Bash(git push:*)") { _ in }
         #expect(r.current?.askedDuringAuto == false)
-        #expect(!Overlays.approvalBody([try #require(r.current)]).contains("Bash(git push:*)"))
+        #expect(!ApprovalContent.chips(try #require(r.current)).contains { $0.text.contains("Bash(git push:*)") })
     }
 
     @Test func defaultListIsValidAndCatchesTheUsualSuspects() {

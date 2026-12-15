@@ -254,12 +254,12 @@ final class Overlays {
     private var approvalParts: ApprovalParts?
     private var approvalState = ApprovalHintState()
 
-    /// 패널 안에서 목록이 바뀔 때 고쳐 쓰는 부분
+    /// 패널 안에서 상자를 누를 때 고쳐 쓰는 부분
     struct ApprovalParts {
-        let title: NSTextField
-        let body: NSTextView
         let hint: NSTextField
+        let countdown: NSTextField
         let grantBox: NSButton?
+        let autoBox: NSButton?
     }
 
     /// 아래쪽 안내문을 정하는 상태
@@ -273,6 +273,20 @@ final class Overlays {
         /// 자동 승인 중에도 항상 묻기 목록에 맞는 요청은 묻는다
         var autoExcept = false
     }
+
+    /// 패널을 다시 짤 때 그대로 쓰는 것
+    private struct ApprovalSetup {
+        var grantable = false
+        var grantMinutes = 0
+        var autoable = false
+        var autoMinutes = 0
+        var autoExcept = false
+        var deferrable = false
+    }
+
+    private var approvalSetup = ApprovalSetup()
+    private var approvalItems: [ApprovalQueue.Item] = []
+    private var countdownTimer: Timer?
 
     /// grantMinutes가 0보다 크면 '같은 요청은 다시 묻지 않기' 상자를, autoMinutes가 0보다 크면 '자동 승인' 상자를 둔다.
     /// onDefer가 있으면 '에이전트 창에서 답하기' 단추를 둔다. 모두 사람의 클릭만 받는다
@@ -290,20 +304,17 @@ final class Overlays {
         approvalState = ApprovalHintState(permission: items.contains { $0.request.isPermissionRequest }, count: items.count,
                                           grantMinutes: grantable ? grantMinutes : 0, autoMinutes: autoable ? autoMinutes : 0,
                                           autoExcept: autoExcept)
-        let boxes = (grantable ? 1 : 0) + (autoable ? 1 : 0)
-        let size = CGSize(width: min(760, s.frame.width - 80), height: CGFloat(430 + 34 * boxes))
-        let frame = CGRect(x: s.frame.midX - size.width / 2, y: s.frame.midY - size.height / 2, width: size.width, height: size.height)
+        approvalSetup = ApprovalSetup(grantable: grantable, grantMinutes: grantMinutes, autoable: autoable, autoMinutes: autoMinutes,
+                                      autoExcept: autoExcept, deferrable: onDefer != nil)
         // 상자나 단추가 있으면 마우스를 받는다. 합성 클릭은 EventGate가 버리고, 상자와 단추는 출처가 사람인 클릭만 받는다
-        let panel = OverlayPanel(frame: frame, level: Levels.approval, mouse: boxes > 0 || onDefer != nil)
-        let (fx, parts) = Self.approvalView(items, size: size, grantable: grantable, grantMinutes: grantMinutes,
-                                            autoable: autoable, autoMinutes: autoMinutes, autoExcept: autoExcept,
-                                            deferrable: onDefer != nil, target: self,
-                                            grantSelector: #selector(grantClicked(_:)), autoSelector: #selector(autoClicked(_:)),
-                                            deferSelector: #selector(deferClicked(_:)))
-        approvalParts = parts
-        panel.contentView?.addSubview(fx)
-        panel.orderFrontRegardless()
+        let panel = OverlayPanel(frame: CGRect(x: s.frame.midX, y: s.frame.midY, width: 10, height: 10), level: Levels.approval,
+                                 mouse: grantable || autoable || onDefer != nil)
+        panel.appearance = PanelKit.appearance
+        panel.hasShadow = true
         approvalPanel = panel
+        layoutApproval(items, on: s)
+        panel.orderFrontRegardless()
+        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.updateCountdown() }
         watchView?.hideStep = true
         watchView?.needsDisplay = true
     }
@@ -316,53 +327,55 @@ final class Overlays {
 
     /// 패널이 떠 있는 채로 보이는 요청이 바뀌었다 (한꺼번에 승인할 때 새 요청이 오거나, 에이전트가 거뒀다)
     func updateApproval(_ items: [ApprovalQueue.Item]) {
-        guard let parts = approvalParts, !items.isEmpty else { return }
+        guard approvalPanel != nil, !items.isEmpty else { return }
         approvalState.count = items.count
         approvalState.permission = items.contains { $0.request.isPermissionRequest }
-        parts.title.stringValue = Self.approvalTitle(items)
-        parts.body.string = Self.approvalBody(items)
-        parts.grantBox?.title = Self.grantTitle(items, minutes: approvalState.grantMinutes)
-        parts.hint.stringValue = Self.hintText(approvalState)
+        layoutApproval(items, on: nil)
+    }
+
+    /// 패널 내용을 짜서 화면 가운데에 둔다. 상자의 선택은 approvalState에서 이어 온다
+    private func layoutApproval(_ items: [ApprovalQueue.Item], on screen: NSScreen?) {
+        guard let panel = approvalPanel else { return }
+        approvalItems = items
+        let vf = (screen ?? panel.screen ?? Self.pointerScreen())?.visibleFrame ?? panel.frame
+        let setup = approvalSetup
+        let (view, parts) = Self.approvalView(items, width: min(780, vf.width - 80), maxHeight: vf.height - 60,
+                                              grantable: setup.grantable, grantMinutes: setup.grantMinutes,
+                                              autoable: setup.autoable, autoMinutes: setup.autoMinutes, autoExcept: setup.autoExcept,
+                                              deferrable: setup.deferrable, state: approvalState, target: self,
+                                              grantSelector: #selector(grantClicked(_:)), autoSelector: #selector(autoClicked(_:)),
+                                              deferSelector: #selector(deferClicked(_:)))
+        approvalParts = parts
+        let size = view.frame.size
+        panel.setFrame(CGRect(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2, width: size.width, height: size.height), display: false)
+        panel.contentView?.subviews.forEach { $0.removeFromSuperview() }
+        panel.contentView?.addSubview(view)
+        updateCountdown()
+    }
+
+    /// 가장 먼저 끝나는 요청까지 남은 시간
+    private func updateCountdown() {
+        guard let parts = approvalParts, let first = approvalItems.min(by: { $0.deadline < $1.deadline }) else { return }
+        parts.countdown.stringValue = Self.countdownText(first, now: Date())
+    }
+
+    static func countdownText(_ item: ApprovalQueue.Item, now: Date) -> String {
+        let s = max(0, Int(item.deadline.timeIntervalSince(now).rounded(.up)))
+        return item.request.isPermissionRequest ? String(localized: "\(s)초 뒤 패널만 내립니다") : String(localized: "\(s)초 뒤 거부합니다")
     }
 
     static func approvalTitle(_ items: [ApprovalQueue.Item]) -> String {
-        let permission = items.contains { $0.request.isPermissionRequest }
         if items.count > 1 {
+            let permission = items.contains { $0.request.isPermissionRequest }
             return permission ? String(localized: "에이전트가 권한 \(items.count)개를 묻습니다")
                               : String(localized: "에이전트가 도구 \(items.count)개를 쓰려고 합니다")
         }
-        return permission ? String(localized: "에이전트가 권한을 묻습니다") : String(localized: "에이전트가 도구를 쓰려고 합니다")
+        return items.first.map { ApprovalContent.headline($0.request).title } ?? ""
     }
 
+    /// 패널 본문의 글 (꾸밈 없이)
     static func approvalBody(_ items: [ApprovalQueue.Item]) -> String {
-        var lines: [String] = []
-        if items.count == 1, let item = items.first {
-            let r = item.request
-            lines.append(String(localized: "에이전트  \(Visible.reveal(item.agent))"))
-            lines.append(String(localized: "도구      \(Visible.reveal(r.toolName))"))
-            if let cwd = r.cwd { lines.append(String(localized: "작업 폴더  \(Visible.reveal(cwd))")) }
-            lines.append(r.isPermissionRequest ? String(localized: "출처      에이전트의 권한 확인 창")
-                                               : String(localized: "허용 목록  \(item.matched)"))
-            if item.askedDuringAuto, let ask = item.alwaysAsk {
-                lines.append(String(localized: "항상 묻기  \(ask) (자동 승인 중에도 묻습니다)"))
-            }
-            lines.append("")
-            lines.append(String(localized: "인자 (훅이 준 그대로)"))
-            lines.append(Visible.reveal(Visible.prettyJSON(r.toolInputJSON), limit: 2400))
-            return lines.joined(separator: "\n")
-        }
-        for (k, item) in items.enumerated() {
-            let r = item.request
-            let source = r.isPermissionRequest ? String(localized: "권한 확인") : String(localized: "허용 목록 \(item.matched)")
-            let ask = item.askedDuringAuto ? item.alwaysAsk.map { " · " + String(localized: "항상 묻기 \($0)") } ?? "" : ""
-            lines.append("[\(k + 1)] \(Visible.reveal(r.toolName)) · \(source)\(ask)")
-            lines.append(String(localized: "    에이전트  \(Visible.reveal(item.agent))"))
-            if let cwd = r.cwd { lines.append(String(localized: "    작업 폴더  \(Visible.reveal(cwd))")) }
-            let args = Visible.reveal(Visible.prettyJSON(r.toolInputJSON), limit: 700)
-            lines.append(args.split(separator: "\n", omittingEmptySubsequences: false).map { "    " + $0 }.joined(separator: "\n"))
-            lines.append("")
-        }
-        return lines.joined(separator: "\n")
+        ApprovalContent.body(items).string
     }
 
     static func grantTitle(_ items: [ApprovalQueue.Item], minutes: Int) -> String {
@@ -377,84 +390,126 @@ final class Overlays {
         return String(localized: "\(minutes / 60)시간 \(minutes % 60)분")
     }
 
-    /// 승인 패널의 내용. 창에 올리지 않고도 만들 수 있게 따로 둔다
-    static func approvalView(_ items: [ApprovalQueue.Item], size: CGSize, grantable: Bool, grantMinutes: Int,
+    /// 승인 패널의 내용. 창에 올리지 않고도 만들 수 있게 따로 둔다. 높이는 내용에 맞추되 maxHeight를 넘지 않는다.
+    /// 위에서부터: 머리(종류 아이콘, 무엇을 하려는지, 에이전트와 폴더) / 출처와 주의 표시 / 내용 카드 / ✓와 함께 적용할 상자 / 안내
+    static func approvalView(_ items: [ApprovalQueue.Item], width: CGFloat, maxHeight: CGFloat, grantable: Bool, grantMinutes: Int,
                              autoable: Bool = false, autoMinutes: Int = 0, autoExcept: Bool = false,
-                             deferrable: Bool = false, target: AnyObject?,
+                             deferrable: Bool = false, state: ApprovalHintState? = nil, target: AnyObject?,
                              grantSelector: Selector? = nil, autoSelector: Selector? = nil,
                              deferSelector: Selector? = nil) -> (NSView, ApprovalParts) {
-        let fx = NSVisualEffectView(frame: CGRect(origin: .zero, size: size))
-        fx.material = .hudWindow
-        fx.state = .active
-        fx.wantsLayer = true
-        fx.layer?.cornerRadius = 16
-        fx.layer?.borderWidth = 2
-        fx.layer?.borderColor = NSColor.systemOrange.cgColor
+        let p = PanelKit.padding
+        let single = items.count == 1
+        let boxes = (grantable ? 1 : 0) + (autoable ? 1 : 0)
+        let footer: CGFloat = 66
+        let options: CGFloat = boxes > 0 ? CGFloat(CardView.titleHeight) + CGFloat(boxes) * 28 + 6 : 0
+        let chipsBlock: CGFloat = single ? 30 : 0
+        let headerBlock: CGFloat = 70
+        let bodyBottom = footer + (boxes > 0 ? options + 10 : 0)
+        let fixed = bodyBottom + 10 + chipsBlock + headerBlock
 
-        let title = NSTextField(labelWithString: approvalTitle(items))
-        title.font = .systemFont(ofSize: 20, weight: .bold)
-        title.frame = CGRect(x: 24, y: size.height - 48, width: size.width - 48 - (deferrable ? 220 : 0), height: 28)
-        fx.addSubview(title)
+        // 내용 높이에 맞춘다
+        let body = ApprovalContent.body(items)
+        let textWidth = width - 2 * p - 28
+        let storage = NSTextStorage(attributedString: body)
+        let lm = NSLayoutManager()
+        let tc = NSTextContainer(size: NSSize(width: textWidth, height: .greatestFiniteMagnitude))
+        tc.lineFragmentPadding = 0
+        lm.addTextContainer(tc)
+        storage.addLayoutManager(lm)
+        lm.ensureLayout(for: tc)
+        let textHeight = ceil(lm.usedRect(for: tc).height)
+        let bodyHeight = max(96, min(textHeight + 22, maxHeight - fixed))
+        let size = CGSize(width: width, height: fixed + bodyHeight)
+
+        let tone: PanelTone = single ? ApprovalContent.tone(items[0])
+            : items.contains { $0.askedDuringAuto && $0.alwaysAsk != nil } ? .alert
+            : items.contains { $0.request.isPermissionRequest } ? .permission : .allowList
+        let root = PanelKit.surface(size: size, tone: tone)
+        let symbol = single ? ApprovalContent.headline(items[0].request).symbol : "square.stack.3d.up.fill"
+        let agents = Array(Set(items.map { Visible.reveal($0.agent, limit: 60) })).sorted()
+        let subtitle = single ? ApprovalContent.subtitle(items[0])
+            : String(localized: "\(agents.joined(separator: ", ")) · ✓ 한 번으로 모두 허용, X 한 번으로 모두 거부")
+        PanelKit.header(in: root, tone: tone, symbol: symbol, title: approvalTitle(items), subtitle: subtitle,
+                        trailing: deferrable ? 210 : 0)
         if deferrable {
             let b = HumanOnlyButton(title: String(localized: "에이전트 창에서 답하기"), target: target, action: deferSelector)
             b.bezelStyle = .rounded
             b.controlSize = .large
-            b.frame = CGRect(x: size.width - 24 - 210, y: size.height - 52, width: 210, height: 32)
-            fx.addSubview(b)
+            b.frame = CGRect(x: width - p - 200, y: size.height - 20 - 32, width: 200, height: 32)
+            root.addSubview(b)
+        }
+        if single {
+            PanelKit.chipRow(ApprovalContent.chips(items[0]), in: root, x: p, y: size.height - headerBlock - 22, maxWidth: width - 2 * p)
         }
 
-        let boxes = (grantable ? 1 : 0) + (autoable ? 1 : 0)
-        let bottom = CGFloat(78 + 34 * boxes) + (boxes > 0 ? 6 : 0)
-        let body = NSTextView(frame: CGRect(x: 24, y: bottom, width: size.width - 48, height: size.height - bottom - 62))
-        body.isEditable = false
-        body.isSelectable = false
-        body.drawsBackground = false
-        body.font = .monospacedSystemFont(ofSize: 12.5, weight: .regular)
-        body.textColor = .labelColor
-        body.string = approvalBody(items)
-        let scroll = NSScrollView(frame: body.frame)
-        scroll.documentView = body
-        scroll.hasVerticalScroller = true
+        let card = CardView(frame: CGRect(x: p, y: bodyBottom, width: width - 2 * p, height: bodyHeight))
+        root.addSubview(card)
+        let scroll = NSScrollView(frame: card.bounds.insetBy(dx: 14, dy: 10))
         scroll.drawsBackground = false
-        fx.addSubview(scroll)
+        scroll.hasVerticalScroller = textHeight > scroll.frame.height
+        scroll.scrollerStyle = .overlay
+        let tv = NSTextView(frame: CGRect(origin: .zero, size: scroll.contentSize))
+        tv.isEditable = false
+        tv.isSelectable = false
+        tv.drawsBackground = false
+        tv.textContainerInset = .zero
+        tv.textContainer?.lineFragmentPadding = 0
+        tv.textContainer?.widthTracksTextView = true
+        tv.isVerticallyResizable = true
+        tv.autoresizingMask = [.width]
+        tv.textStorage?.setAttributedString(body)
+        scroll.documentView = tv
+        card.addSubview(scroll)
 
-        var y: CGFloat = 78
         var grantBox: NSButton?
-        if autoable {
-            let text = autoExcept
-                ? String(localized: "앞으로 \(durationText(minutes: autoMinutes)) 동안 승인 요청을 묻지 않고 허용 (항상 묻기 목록은 빼고, 멈추면 끝남)")
-                : String(localized: "앞으로 \(durationText(minutes: autoMinutes)) 동안 모든 승인 요청을 묻지 않고 허용 (멈추면 끝남)")
-            let box = HumanOnlyCheckbox(checkboxWithTitle: text, target: target, action: autoSelector)
-            box.font = .systemFont(ofSize: 13, weight: .semibold)
-            box.contentTintColor = .systemRed
-            box.frame = CGRect(x: 22, y: y, width: size.width - 44, height: 24)
-            fx.addSubview(box)
-            y += 34
+        var autoBox: NSButton?
+        if boxes > 0 {
+            let opts = CardView(frame: CGRect(x: p, y: footer, width: width - 2 * p, height: options))
+            opts.title = String(localized: "✓와 함께 적용")
+            root.addSubview(opts)
+            var y = options - CardView.titleHeight - 24
+            if grantable {
+                let box = HumanOnlyCheckbox(checkboxWithTitle: grantTitle(items, minutes: grantMinutes), target: target, action: grantSelector)
+                box.font = .systemFont(ofSize: 13)
+                box.lineBreakMode = .byTruncatingMiddle
+                box.state = state?.grantOn == true ? .on : .off
+                box.frame = CGRect(x: 12, y: y, width: opts.bounds.width - 24, height: 24)
+                opts.addSubview(box)
+                grantBox = box
+                y -= 28
+            }
+            if autoable {
+                let text = autoExcept
+                    ? String(localized: "앞으로 \(durationText(minutes: autoMinutes)) 동안 승인 요청을 묻지 않고 허용 (항상 묻기 목록은 빼고, 멈추면 끝남)")
+                    : String(localized: "앞으로 \(durationText(minutes: autoMinutes)) 동안 모든 승인 요청을 묻지 않고 허용 (멈추면 끝남)")
+                let box = HumanOnlyCheckbox(checkboxWithTitle: text, target: target, action: autoSelector)
+                box.font = .systemFont(ofSize: 13, weight: .semibold)
+                box.contentTintColor = .systemRed
+                box.state = state?.autoOn == true ? .on : .off
+                box.frame = CGRect(x: 12, y: y, width: opts.bounds.width - 24, height: 24)
+                opts.addSubview(box)
+                autoBox = box
+            }
         }
-        if grantable {
-            let box = HumanOnlyCheckbox(checkboxWithTitle: grantTitle(items, minutes: grantMinutes), target: target, action: grantSelector)
-            box.font = .systemFont(ofSize: 13)
-            box.lineBreakMode = .byTruncatingMiddle
-            box.frame = CGRect(x: 22, y: y, width: size.width - 44, height: 24)
-            fx.addSubview(box)
-            grantBox = box
-        }
-        let state = ApprovalHintState(permission: items.contains { $0.request.isPermissionRequest }, count: items.count,
-                                      grantMinutes: grantMinutes, autoMinutes: autoMinutes)
-        let hint = NSTextField(labelWithString: hintText(state))
-        hint.font = .systemFont(ofSize: 14, weight: .semibold)
-        hint.textColor = .systemOrange
+
+        let hintState = state ?? ApprovalHintState(permission: items.contains { $0.request.isPermissionRequest }, count: items.count,
+                                                   grantMinutes: grantMinutes, autoMinutes: autoMinutes, autoExcept: autoExcept)
+        let hint = NSTextField(labelWithAttributedString: PanelKit.gestureText(hintText(hintState), size: 14))
         hint.lineBreakMode = .byTruncatingTail
-        hint.frame = CGRect(x: 24, y: 40, width: size.width - 48, height: 22)
-        fx.addSubview(hint)
-        let hint2 = NSTextField(labelWithString: boxes > 0 || deferrable
+        hint.frame = CGRect(x: p, y: 36, width: width - 2 * p, height: 22)
+        root.addSubview(hint)
+        let hint2 = PanelKit.label(boxes > 0 || deferrable
             ? String(localized: "허용과 거부는 그리기로만 합니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요.")
-            : String(localized: "이 패널은 클릭과 키 입력을 받지 않습니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요."))
-        hint2.font = .systemFont(ofSize: 11)
-        hint2.textColor = .secondaryLabelColor
-        hint2.frame = CGRect(x: 24, y: 18, width: size.width - 48, height: 18)
-        fx.addSubview(hint2)
-        return (fx, ApprovalParts(title: title, body: body, hint: hint, grantBox: grantBox))
+            : String(localized: "이 패널은 클릭과 키 입력을 받지 않습니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요."),
+            size: 11, color: PanelKit.secondary)
+        hint2.frame = CGRect(x: p, y: 16, width: width - 2 * p - 220, height: 16)
+        root.addSubview(hint2)
+        let countdown = PanelKit.label("", size: 11.5, weight: .medium, color: PanelKit.secondary)
+        countdown.alignment = .right
+        countdown.frame = CGRect(x: width - p - 210, y: 16, width: 210, height: 16)
+        if let first = items.min(by: { $0.deadline < $1.deadline }) { countdown.stringValue = countdownText(first, now: Date()) }
+        root.addSubview(countdown)
+        return (root, ApprovalParts(hint: hint, countdown: countdown, grantBox: grantBox, autoBox: autoBox))
     }
 
     /// 상자를 사람이 눌렀는지. 아니면 상자를 되돌린다
@@ -471,14 +526,14 @@ final class Overlays {
         guard humanClick(sender) else { return }
         approvalState.grantOn = sender.state == .on
         grantToggle?(approvalState.grantOn)
-        approvalParts?.hint.stringValue = Self.hintText(approvalState)
+        approvalParts?.hint.attributedStringValue = PanelKit.gestureText(Self.hintText(approvalState), size: 14)
     }
 
     @objc private func autoClicked(_ sender: NSButton) {
         guard humanClick(sender) else { return }
         approvalState.autoOn = sender.state == .on
         autoToggle?(approvalState.autoOn)
-        approvalParts?.hint.stringValue = Self.hintText(approvalState)
+        approvalParts?.hint.attributedStringValue = PanelKit.gestureText(Self.hintText(approvalState), size: 14)
     }
 
     static func hintText(_ s: ApprovalHintState) -> String {
@@ -509,6 +564,9 @@ final class Overlays {
     func hideApproval() {
         approvalPanel?.orderOut(nil)
         approvalPanel = nil
+        countdownTimer?.invalidate()
+        countdownTimer = nil
+        approvalItems = []
         grantToggle = nil
         autoToggle = nil
         deferAction = nil
