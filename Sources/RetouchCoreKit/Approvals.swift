@@ -44,8 +44,10 @@ final class ApprovalQueue {
         case timedOut
         /// 사람이 패널에서 '에이전트 창에서 답하기'를 눌렀다
         case deferred
-        /// 에이전트가 요청을 거뒀다 (훅이 끝났거나, 같은 흐름의 다음 도구 호출이 시작됐거나, 할 일을 마쳤다)
+        /// 에이전트가 요청을 거뒀다 (훅이 끝났거나 할 일을 마쳤다)
         case withdrawn
+        /// 사람이 에이전트 창의 확인에 답했다 (대화 기록에 결과가 적혔거나, 명령이 시작됐거나, 같은 흐름의 다음 호출이 왔다)
+        case answeredElsewhere
 
         var audit: String {
             switch self {
@@ -61,6 +63,7 @@ final class ApprovalQueue {
             case .timedOut: return "시간 초과"
             case .deferred: return "에이전트 창으로 넘김"
             case .withdrawn: return "에이전트가 거둠"
+            case .answeredElsewhere: return "에이전트 창에서 답함"
             }
         }
 
@@ -78,6 +81,7 @@ final class ApprovalQueue {
             case .timedOut: return String(localized: "시간 초과")
             case .deferred: return String(localized: "에이전트 창으로 넘김")
             case .withdrawn: return String(localized: "에이전트가 거둠")
+            case .answeredElsewhere: return String(localized: "에이전트 창에서 답함")
             }
         }
     }
@@ -112,6 +116,10 @@ final class ApprovalQueue {
     private var denyCooldownUntil = Date.distantPast
     private var perAgent: [pid_t: [Date]] = [:]
     private var timer: Timer?
+    /// 권한 요청마다 에이전트 창에서 답했는지 살피는 것 (요청 id로)
+    private var watches: [String: AnswerWatch] = [:]
+    /// 최근 도구 실행 전 훅의 tool_use_id. 권한 확인 훅에는 이 id가 없어 같은 흐름의 같은 호출에서 찾는다
+    private var recentCalls: [(at: Date, request: HookRequest)] = []
 
     /// 패널을 띄우고 내린다 (메인 스레드). onShow에는 첫 요청이 오고, 보이는 요청 전체는 shown에 있다
     var onShow: ((Item) -> Void)?
@@ -162,6 +170,10 @@ final class ApprovalQueue {
         perAgent[agentPID] = recent
         let item = Item(id: UUID().uuidString, request: req, agent: agent, agentPID: agentPID, matched: matched, received: now,
                         reply: reply, shownAt: nil, deadline: now.addingTimeInterval(Self.timeout), requesterPID: requesterPID)
+        if req.isPermissionRequest, req.agentKind == nil,
+           let w = AnswerWatch(request: req, toolUseID: req.toolUseID ?? toolUseID(for: req, now: now), agentPID: agentPID) {
+            watches[item.id] = w
+        }
         queue.append(item)
         advance()
         ensureTimer()
@@ -172,10 +184,30 @@ final class ApprovalQueue {
     /// 사람이 에이전트 창에서 이미 답한 것이다 (Claude Code는 확인 창의 답을 받아도 훅을 끝내지 않는다)
     func toolCallStarted(_ req: HookRequest, now: Date = Date()) {
         guard !req.isPermissionRequest, req.sessionID != nil else { return }
-        withdraw {
+        if req.toolUseID != nil {
+            recentCalls.removeAll { now.timeIntervalSince($0.at) > 120 }
+            recentCalls.append((now, req))
+            if recentCalls.count > 64 { recentCalls.removeFirst(recentCalls.count - 64) }
+        }
+        withdraw(how: .answeredElsewhere) {
             $0.request.isPermissionRequest && $0.request.sameThread(as: req)
                 && now.timeIntervalSince($0.received) >= Self.answeredElsewhereAfter
         }
+    }
+
+    /// 권한 확인 바로 앞에 온, 같은 흐름의 같은 호출의 tool_use_id
+    func toolUseID(for req: HookRequest, now: Date = Date()) -> String? {
+        recentCalls.last {
+            now.timeIntervalSince($0.at) < 120 && $0.request.sameThread(as: req) && $0.request.toolName == req.toolName
+                && Self.sameInput($0.request.toolInputJSON, req.toolInputJSON)
+        }?.request.toolUseID
+    }
+
+    static func sameInput(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        guard let da = a.data(using: .utf8), let db = b.data(using: .utf8),
+              let oa = try? JSONSerialization.jsonObject(with: da), let ob = try? JSONSerialization.jsonObject(with: db) else { return false }
+        return (oa as AnyObject).isEqual(ob)
     }
 
     /// ✓ 처리. 그리기를 시작한 시각(MonoClock)보다 1초 이상 먼저 보이던 요청만 허용한다.
@@ -293,11 +325,11 @@ final class ApprovalQueue {
     }
 
     /// 조건에 맞는 요청을 결정 없이 내린다. 훅에는 원래 흐름으로 답한다
-    func withdraw(where match: (Item) -> Bool) {
+    func withdraw(how: How = .withdrawn, where match: (Item) -> Bool) {
         let gone = shown.filter(match) + queue.filter(match)
         guard !gone.isEmpty else { return }
         let before = shown.count
-        decide(gone, HookReply(decision: .passthrough), how: .withdrawn)
+        decide(gone, HookReply(decision: .passthrough), how: how)
         afterRemoval(shownBefore: before)
     }
 
@@ -325,6 +357,7 @@ final class ApprovalQueue {
         let ids = Set(items.map(\.id))
         shown.removeAll { ids.contains($0.id) }
         queue.removeAll { ids.contains($0.id) }
+        for id in ids { watches[id] = nil }
         for i in items {
             i.reply(reply)
             onDecided?(i, reply, how)
@@ -389,6 +422,12 @@ final class ApprovalQueue {
     func tick(now: Date) {
         // 훅이 사라진 요청은 답할 곳이 없다
         withdraw { $0.requesterPID > 0 && !AgentProcesses.alive($0.requesterPID) }
+        // 사람이 에이전트 창의 확인에 답했으면 패널을 내린다
+        if !watches.isEmpty {
+            var answered = Set<String>()
+            for id in Array(watches.keys) where watches[id]?.answered() == true { answered.insert(id) }
+            if !answered.isEmpty { withdraw(how: .answeredElsewhere) { answered.contains($0.id) } }
+        }
         // 기한이 지난 요청이 줄에서 올라와도 같은 번에 처리한다
         while true {
             let expired = (shown + queue).filter { now >= $0.deadline }

@@ -148,6 +148,15 @@ import Testing
         #expect(r.toolInputJSON == #"{"command":"npm test","description":"테스트","timeout":120000}"#)
     }
 
+    @Test func keepsToolUseIDAndTranscriptForAnsweredElsewhere() throws {
+        let json = #"{"session_id":"s","transcript_path":"/Users/x/.claude/projects/p/s.jsonl","tool_name":"Bash","tool_input":{"command":"ls"},"tool_use_id":"toolu_01X"}"#
+        let r = try HookInput.parse(Data(json.utf8), parentPID: 1, parentPath: nil)
+        #expect(r.toolUseID == "toolu_01X" && r.transcriptPath == "/Users/x/.claude/projects/p/s.jsonl")
+        // 다른 에이전트에서는 읽지 않는다
+        let c = try HookInput.parse(Data(json.utf8), agent: .codex, parentPID: 1, parentPath: nil)
+        #expect(c.toolUseID == nil && c.transcriptPath == nil)
+    }
+
     @Test func missingToolInputBecomesEmptyObject() throws {
         let r = try HookInput.parse(Data(#"{"tool_name":"mcp__x__y"}"#.utf8), parentPID: 1, parentPath: nil)
         #expect(r.toolInputJSON == "{}")

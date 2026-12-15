@@ -159,7 +159,7 @@ struct ApprovalQueueTests {
         q.toolCallStarted(next, now: Date().addingTimeInterval(5))
         // 본 흐름의 A만 내린다. 하위 에이전트의 B와 다른 대화의 C는 그대로
         #expect(box.replies.map(\.decision) == [.passthrough])
-        #expect(hows == [.withdrawn])
+        #expect(hows == [.answeredElsewhere])
         #expect(box.shown == ["A", "B"])
         var sub = request()
         sub.threadID = "sub1"

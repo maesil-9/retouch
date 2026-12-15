@@ -274,12 +274,17 @@ public struct HookRequest: Codable, Sendable {
     public var stage: HookStage?
     /// 대화 안의 하위 에이전트 (Claude Code의 agent_id). 없으면 본 대화
     public var threadID: String?
+    /// 이 도구 호출의 id (Claude Code의 tool_use_id). 도구 실행 전 훅에만 온다 (1.0.8에서 더했다)
+    public var toolUseID: String?
+    /// 대화 기록 파일 (Claude Code의 transcript_path). 권한 확인에 에이전트 창에서 답했는지 알아보는 데만 쓴다 (1.0.8에서 더했다)
+    public var transcriptPath: String?
 
     public init(toolName: String, toolInputJSON: String, cwd: String?, sessionID: String?, parentPID: Int32, parentPath: String?,
-                agentKind: AgentKind? = nil, stage: HookStage? = nil, threadID: String? = nil) {
+                agentKind: AgentKind? = nil, stage: HookStage? = nil, threadID: String? = nil,
+                toolUseID: String? = nil, transcriptPath: String? = nil) {
         self.toolName = toolName; self.toolInputJSON = toolInputJSON; self.cwd = cwd; self.sessionID = sessionID
         self.parentPID = parentPID; self.parentPath = parentPath; self.agentKind = agentKind; self.stage = stage
-        self.threadID = threadID
+        self.threadID = threadID; self.toolUseID = toolUseID; self.transcriptPath = transcriptPath
     }
 
     public var isPermissionRequest: Bool { stage == .permissionRequest }

@@ -168,6 +168,30 @@ final class AgentProcesses {
         return out
     }
 
+    /// 명령줄 인자를 공백으로 이어서 (KERN_PROCARGS2). 같은 사용자의 프로세스만 읽힌다
+    static func commandLine(_ pid: pid_t) -> String? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard pid > 0, sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+        var buf = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+        let argc = Int(buf.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        var i = MemoryLayout<Int32>.size
+        // 실행 파일 경로와 그 뒤의 0 채움을 건너뛴다
+        while i < size, buf[i] != 0 { i += 1 }
+        while i < size, buf[i] == 0 { i += 1 }
+        var args: [String] = []
+        var start = i
+        while i < size, args.count < argc {
+            if buf[i] == 0 {
+                args.append(String(decoding: buf[start..<i], as: UTF8.self))
+                start = i + 1
+            }
+            i += 1
+        }
+        return args.joined(separator: " ")
+    }
+
     static func children(of pid: pid_t) -> [pid_t] {
         var buf = [pid_t](repeating: 0, count: 512)
         let n = proc_listchildpids(pid, &buf, Int32(buf.count * MemoryLayout<pid_t>.size))

@@ -690,7 +690,7 @@ public final class Core: NSObject {
         guard parent > 0 else { return }
         _ = processes.register(pid: parent, via: "훅")
         // 할 일을 마쳤으면 그 에이전트의 권한 요청은 이미 다른 곳에서 답을 받은 것이다
-        if n.kind == .done { approvals.withdraw { $0.agentPID == parent && $0.request.isPermissionRequest } }
+        if n.kind == .done { approvals.withdraw(how: .answeredElsewhere) { $0.agentPID == parent && $0.request.isPermissionRequest } }
         let name = n.agent.displayName
         let text = n.kind == .waiting
             ? (n.message.map { String(localized: "사람을 기다림: \($0)") } ?? String(localized: "사람을 기다림"))

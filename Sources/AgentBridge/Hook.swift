@@ -148,12 +148,18 @@ public enum HookInput {
         var cwd = v["cwd"]?.stringValue
         var session = v["session_id"]?.stringValue
         var thread: String?
+        var toolUseID: String?
+        var transcript: String?
         switch agent {
         case .claude, .codex:
             tool = v["tool_name"]?.stringValue
             input = v["tool_input"]
             // Claude Code의 하위 에이전트는 대화(session_id)를 같이 쓰고 agent_id로 갈린다
-            if agent == .claude { thread = v["agent_id"]?.stringValue }
+            if agent == .claude {
+                thread = v["agent_id"]?.stringValue
+                toolUseID = v["tool_use_id"]?.stringValue
+                transcript = v["transcript_path"]?.stringValue
+            }
         case .cursor:
             tool = v["tool_name"]?.stringValue
             input = v["tool_input"]
@@ -177,7 +183,8 @@ public enum HookInput {
         // 키 순서를 지킨 채 원문 그대로 넘긴다 (승인 패널이 그대로 보여 준다)
         return HookRequest(toolName: tool, toolInputJSON: input.map { $0.serialized() } ?? "{}", cwd: cwd,
                            sessionID: session, parentPID: parentPID, parentPath: parentPath,
-                           agentKind: agent == .claude ? nil : agent, stage: stage == .preToolUse ? nil : stage, threadID: thread)
+                           agentKind: agent == .claude ? nil : agent, stage: stage == .preToolUse ? nil : stage, threadID: thread,
+                           toolUseID: toolUseID, transcriptPath: transcript)
     }
 }
 
