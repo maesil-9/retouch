@@ -795,12 +795,14 @@ public final class Core: NSObject {
         }
     }
 
-    /// 에이전트가 도는 앱(터미널, Claude 앱 등)을 앞으로 가져온다. 사람이 제스처, 메뉴, 패널 단추로 부른 때만
+    /// 에이전트가 도는 앱(터미널, Claude 앱 등)을 앞으로 가져온다. 그 앱의 창 가운데 제목에 작업 폴더 이름이 든 창이 하나뿐이면
+    /// 그 창을 맨 앞에 둔다. 사람이 제스처, 메뉴, 패널 단추로 부른 때만
     @discardableResult
     private func activateHost(of pid: pid_t) -> Bool {
         guard !options.dryRun else { return false }
         for p in AgentProcesses.ancestry(pid, depth: 16) {
             if let app = NSRunningApplication(processIdentifier: p), app.activationPolicy == .regular {
+                if let dir = AgentProcesses.workingDirectory(pid) { HostWindow.raise(app: p, folder: dir) }
                 app.activate()
                 return true
             }
