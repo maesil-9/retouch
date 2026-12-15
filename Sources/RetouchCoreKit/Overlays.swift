@@ -64,6 +64,11 @@ final class Overlays {
             label.font = .systemFont(ofSize: 15, weight: .semibold)
             label.textColor = .labelColor
             label.alignment = .center
+            // 긴 알림은 여러 줄로 접는다
+            label.usesSingleLineMode = false
+            label.cell?.wraps = true
+            label.cell?.isScrollable = false
+            label.maximumNumberOfLines = 3
             label.frame = fx.bounds.insetBy(dx: 12, dy: 9)
             label.autoresizingMask = [.width, .height]
             fx.addSubview(label)
@@ -72,11 +77,13 @@ final class Overlays {
         }
         guard let hud, let hudLabel else { return }
         hudLabel.stringValue = text
-        let w = min(420, max(120, hudLabel.attributedStringValue.size().width + 36))
-        var frame = CGRect(x: p.x + 18, y: p.y - 58, width: w, height: 40)
+        let fit = hudLabel.attributedStringValue.boundingRect(with: NSSize(width: 420 - 36, height: 200), options: [.usesLineFragmentOrigin])
+        let w = min(420, max(120, ceil(fit.width) + 36))
+        let h = max(40, ceil(fit.height) + 21)
+        var frame = CGRect(x: p.x + 18, y: p.y - 18 - h, width: w, height: h)
         if let s = screen(containing: p)?.visibleFrame {
             frame.origin.x = min(max(frame.minX, s.minX + 8), s.maxX - w - 8)
-            frame.origin.y = min(max(frame.minY, s.minY + 8), s.maxY - 48)
+            frame.origin.y = min(max(frame.minY, s.minY + 8), s.maxY - h - 8)
         }
         hud.setFrame(frame, display: true)
         hud.alphaValue = 1
@@ -271,7 +278,8 @@ final class Overlays {
                       onGrantToggle: ((Bool) -> Void)? = nil, onAutoToggle: ((Bool) -> Void)? = nil, onDefer: (() -> Void)? = nil) {
         hideApproval()
         guard !muted, !items.isEmpty else { return }
-        guard let s = NSScreen.main ?? NSScreen.screens.first else { return }
+        // 사람이 보고 있는 화면에 띄운다. 키보드 초점이 있는 화면(NSScreen.main)은 모니터가 여럿이면 다른 화면일 수 있다
+        guard let s = Self.pointerScreen() else { return }
         let grantable = grantMinutes > 0 && onGrantToggle != nil
         let autoable = autoMinutes > 0 && onAutoToggle != nil
         grantToggle = grantable ? onGrantToggle : nil
@@ -294,6 +302,12 @@ final class Overlays {
         approvalPanel = panel
         watchView?.hideStep = true
         watchView?.needsDisplay = true
+    }
+
+    /// 포인터가 있는 화면
+    static func pointerScreen() -> NSScreen? {
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens.first
     }
 
     /// 패널이 떠 있는 채로 보이는 요청이 바뀌었다 (한꺼번에 승인할 때 새 요청이 오거나, 에이전트가 거뒀다)

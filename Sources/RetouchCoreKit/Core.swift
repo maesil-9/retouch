@@ -984,8 +984,11 @@ public final class Core: NSObject {
             audit("approval_requested", ["tool": req.toolName, "agent": agent,
                                          req.isPermissionRequest ? "source" : "matched": req.isPermissionRequest ? "권한 확인" : matched])
         case .passthrough(let why):
-            note("승인 요청을 원래 확인 창으로 넘김: \(why)")
-            record(who, summary)
+            // 패널이 뜨지 않은 까닭을 알린다. 사람은 에이전트 창의 확인에 답하면 된다
+            note("승인 요청을 원래 확인 창으로 넘김: \(why.audit)")
+            audit("approval_skipped", ["why": why.audit, "tool": req.toolName, "agent": agent])
+            overlays.showHUD(String(localized: "승인 패널 대신 에이전트 창에서 답하세요. \(why.label)"), duration: 4)
+            record(who, String(localized: "\(summary) · 에이전트 창에 맡김 (\(why.label))"))
             reply(HookReply(decision: .passthrough))
         }
     }

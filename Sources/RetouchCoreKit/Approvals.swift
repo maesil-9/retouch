@@ -122,19 +122,42 @@ final class ApprovalQueue {
 
     var visible: Bool { !shown.isEmpty }
 
-    enum Admission { case queued, passthrough(String) }
+    enum Admission { case queued, passthrough(Skip) }
+
+    /// 패널을 띄우지 않고 에이전트의 원래 확인 창으로 넘기는 까닭
+    enum Skip: Equatable {
+        case cooldown, rubberStamp, perAgent, full
+
+        var audit: String {
+            switch self {
+            case .cooldown: "거부 직후 잠시 쉼"
+            case .rubberStamp: "1분에 ✓ 다섯 번 넘음"
+            case .perAgent: "에이전트별 요청 수 제한"
+            case .full: "대기 줄이 가득 참"
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .cooldown: String(localized: "거부한 직후 5초 동안은 패널을 띄우지 않습니다")
+            case .rubberStamp: String(localized: "1분 안에 ✓를 다섯 번 넘게 했습니다")
+            case .perAgent: String(localized: "이 에이전트가 1분에 요청을 너무 많이 보냈습니다")
+            case .full: String(localized: "기다리는 승인 요청이 너무 많습니다")
+            }
+        }
+    }
 
     /// 요청을 받을지 정한다. 받으면 결정이 날 때 reply가 불린다.
     func submit(_ req: HookRequest, agent: String, agentPID: pid_t, matched: String, requesterPID: pid_t = 0,
                 reply: @escaping (HookReply) -> Void) -> Admission {
         let now = Date()
-        if now < denyCooldownUntil { return .passthrough("거부 직후 잠시 쉼") }
+        if now < denyCooldownUntil { return .passthrough(.cooldown) }
         approvals.removeAll { now.timeIntervalSince($0) > 60 }
         // 도장 찍기 방지: 1분에 다섯 번 넘게 ✓하면 원래 확인 창으로
-        if approvals.count >= 5 { return .passthrough("1분에 ✓ 다섯 번 넘음") }
+        if approvals.count >= 5 { return .passthrough(.rubberStamp) }
         var recent = (perAgent[agentPID] ?? []).filter { now.timeIntervalSince($0) < 60 }
-        if recent.count >= 20 { return .passthrough("에이전트별 요청 수 제한") }
-        if shown.count + queue.count >= (batch ? Self.batchCapacity : Self.capacity) { return .passthrough("대기 줄이 가득 참") }
+        if recent.count >= 20 { return .passthrough(.perAgent) }
+        if shown.count + queue.count >= (batch ? Self.batchCapacity : Self.capacity) { return .passthrough(.full) }
         recent.append(now)
         perAgent[agentPID] = recent
         let item = Item(id: UUID().uuidString, request: req, agent: agent, agentPID: agentPID, matched: matched, received: now,

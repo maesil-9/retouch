@@ -100,13 +100,32 @@ struct ApprovalBatchTests {
         let (q, box) = make()
         for k in 0..<ApprovalQueue.batchCapacity { submit(q, box, "T\(k)") }
         let r = q.submit(request("over"), agent: "a", agentPID: 10, matched: "m") { _ in }
-        guard case .passthrough = r else { Issue.record("가득 찬 줄"); return }
+        guard case .passthrough(.full) = r else { Issue.record("가득 찬 줄"); return }
         let (single, _) = make(batch: false)
         for k in 0..<ApprovalQueue.capacity { _ = single.submit(request("T\(k)"), agent: "a", agentPID: 10, matched: "m") { _ in } }
         guard case .passthrough = single.submit(request("over"), agent: "a", agentPID: 10, matched: "m", reply: { _ in }) else {
             Issue.record("평소에는 다섯 개까지"); return
         }
         #expect(single.shown.count == 1)
+    }
+
+    @Test func skippedRequestsSayWhy() throws {
+        let (q, box) = make(batch: false)
+        submit(q, box, "A")
+        q.deny()
+        guard case .passthrough(.cooldown) = q.submit(request("B"), agent: "a", agentPID: 10, matched: "m", reply: { _ in }) else {
+            Issue.record("거부 직후"); return
+        }
+        let (r, rbox) = make(batch: false)
+        for k in 0..<5 {
+            submit(r, rbox, "T\(k)")
+            let shown = try #require(r.current?.shownAt)
+            #expect(r.approve(strokeBegan: shown + 1.5, occluded: false) == nil)
+        }
+        guard case .passthrough(.rubberStamp) = r.submit(request("C"), agent: "a", agentPID: 10, matched: "m", reply: { _ in }) else {
+            Issue.record("1분에 ✓ 다섯 번"); return
+        }
+        #expect(ApprovalQueue.Skip.rubberStamp.label.contains("✓"))
     }
 
     @Test func oneCheckForManyCountsOnceAgainstRubberStamping() throws {

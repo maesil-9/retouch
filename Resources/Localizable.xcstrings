@@ -1094,6 +1094,16 @@
         }
       }
     },
+    "1분 안에 ✓를 다섯 번 넘게 했습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You drew ✓ more than five times in a minute"
+          }
+        }
+      }
+    },
     "1시간 동안 일시 정지" : {
       "localizations" : {
         "en" : {
@@ -2185,6 +2195,16 @@
         }
       }
     },
+    "거부한 직후 5초 동안은 패널을 띄우지 않습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The panel stays hidden for 5 seconds after a denial"
+          }
+        }
+      }
+    },
     "검지, 중지, 약지, 새끼 순서로 닿은 뒤 함께 떼기" : {
       "localizations" : {
         "en" : {
@@ -2657,6 +2677,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting Sessions"
+          }
+        }
+      }
+    },
+    "기다리는 승인 요청이 너무 많습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many approval requests are waiting"
           }
         }
       }
@@ -5419,6 +5449,16 @@
         }
       }
     },
+    "승인 패널 대신 에이전트 창에서 답하세요. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer in the agent window instead of the approval panel. %@"
+          }
+        }
+      }
+    },
     "승인 패널에서 고르고 ✓하면 이 시간 동안 모든 승인 요청을 묻지 않고 허용합니다. 멈추면 끝납니다" : {
       "localizations" : {
         "en" : {
@@ -7121,6 +7161,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove Settings for This App"
+          }
+        }
+      }
+    },
+    "이 에이전트가 1분에 요청을 너무 많이 보냈습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This agent sent too many requests in a minute"
           }
         }
       }
