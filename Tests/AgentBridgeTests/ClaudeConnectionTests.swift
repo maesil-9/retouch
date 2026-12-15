@@ -86,6 +86,33 @@ import Testing
 @Suite struct ClaudeConnectionUpgradeTests {
     let cli = "/Applications/Retouch.app/Contents/MacOS/retouch"
 
+    /// 1.0.5가 연결한 설정(PermissionRequest 없음)도 업데이트가 필요하고, 다시 연결하면 남의 훅은 그대로 둔 채 더한다
+    @Test func connectionWithoutPermissionRequestIsOutdated() throws {
+        let tmp = try TempDir()
+        let settings = tmp.url.appendingPathComponent(".claude/settings.json")
+        let claudeJSON = tmp.url.appendingPathComponent(".claude.json")
+        let managed = tmp.url.appendingPathComponent("managed.json")
+        try write("""
+        {"hooks":{
+          "PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"\(cli) hook pre-tool-use","timeout":120}]}],
+          "PermissionRequest":[{"matcher":"Bash","hooks":[{"type":"command","command":"/x/mine.sh"}]}],
+          "Notification":[{"hooks":[{"type":"command","command":"\(cli) hook notification","timeout":10}]}],
+          "Stop":[{"hooks":[{"type":"command","command":"\(cli) hook stop","timeout":10}]}]}}
+        """, to: settings)
+        try ClaudeIntegration.installMCP(claudeJSONURL: claudeJSON, cliPath: cli)
+        func kind() -> ClaudeConnection.Kind {
+            ClaudeIntegration.connection(settingsURL: settings, managedSettingsURL: managed, claudeJSONURL: claudeJSON,
+                                         home: tmp.url, cliPath: cli).kind
+        }
+        #expect(kind() == .outdated)
+        try ClaudeIntegration.connect(settingsURL: settings, claudeJSONURL: claudeJSON, cliPath: cli)
+        #expect(kind() == .connected)
+        let groups = ((jsonObject(at: settings)?["hooks"] as? [String: Any])?["PermissionRequest"] as? [[String: Any]]) ?? []
+        let commands = groups.flatMap { ($0["hooks"] as? [[String: Any]] ?? []).compactMap { $0["command"] as? String } }
+        #expect(commands == ["/x/mine.sh", "\(cli) hook permission-request"])
+        #expect(ClaudeIntegration.isRetouchHookCommand("\(cli) hook permission-request"))
+    }
+
     @Test func preToolUseOnlyIsOutdatedUntilReconnected() throws {
         let tmp = try TempDir()
         let settings = tmp.url.appendingPathComponent(".claude/settings.json")
@@ -110,6 +137,11 @@ import Testing
         #expect(entry?["command"] as? String == "\(cli) hook notification")
         #expect(entry?["timeout"] as? Int == 10)
         #expect((((hooks?["Stop"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first?["command"] as? String) == "\(cli) hook stop")
+        let permission = (hooks?["PermissionRequest"] as? [[String: Any]])?.first
+        #expect(permission?["matcher"] as? String == "*")
+        let pEntry = (permission?["hooks"] as? [[String: Any]])?.first
+        #expect(pEntry?["command"] as? String == "\(cli) hook permission-request")
+        #expect(pEntry?["timeout"] as? Int == 120)
 
         try ClaudeIntegration.uninstallHook(settingsURL: settings)
         #expect(jsonObject(at: settings)?["hooks"] == nil)

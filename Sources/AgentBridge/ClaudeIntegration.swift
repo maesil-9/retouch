@@ -51,7 +51,7 @@ public enum ClaudeIntegration {
         hookState(settingsURL: settingsURL, managedSettingsURL: managedSettingsURL)
     }
 
-    /// 도구 실행 전(PreToolUse), 알림(Notification), 멈춤(Stop) 훅을 넣는다. 이미 있으면 지금 경로로 고친다
+    /// 도구 실행 전(PreToolUse), 권한 요청(PermissionRequest), 알림(Notification), 멈춤(Stop) 훅을 넣는다. 이미 있으면 지금 경로로 고친다
     public static func installHook(settingsURL: URL = defaultSettingsURL, cliPath: String = cliPath) throws {
         try installGroupedHooks(fileURL: settingsURL, specs: claudeHookSpecs, cliPath: cliPath, agent: .claude)
     }
@@ -159,6 +159,8 @@ public enum ClaudeIntegration {
 
     static let claudeHookSpecs = [
         HookSpec(key: "PreToolUse", event: "pre-tool-use", matcher: "*", timeout: hookTimeout),
+        // 사람에게 물을 호출에만 돈다. 답이 없으면 출력 없이 끝나 원래 확인 창이 뜬다
+        HookSpec(key: "PermissionRequest", event: "permission-request", matcher: "*", timeout: hookTimeout),
         HookSpec(key: "Notification", event: "notification", matcher: nil, timeout: 10),
         HookSpec(key: "Stop", event: "stop", matcher: nil, timeout: 10),
     ]
@@ -278,7 +280,7 @@ public enum ClaudeIntegration {
 
     static func isRetouchExecutable(_ path: String) -> Bool { path.hasSuffix("/retouch") }
 
-    static let hookEvents = ["pre-tool-use", "notification", "stop"]
+    static let hookEvents = ["pre-tool-use", "permission-request", "notification", "stop"]
 
     /// "…/retouch hook <이벤트> [--agent 종류]" 꼴인지 (경로가 따옴표로 감싸여 있어도)
     static func isRetouchHookCommand(_ command: String) -> Bool {

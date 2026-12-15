@@ -60,13 +60,30 @@ public enum HookOutput {
     public static let defaultDenyReason = String(localized: "Retouch: 거부됨")
 
     /// 빈 문자열이면 아무것도 출력하지 않는다
+    /// - Claude Code 권한 요청(PermissionRequest): decision.behavior allow, deny(message). passthrough는 출력 없음 (원래 확인 창)
     /// - Claude Code: allow와 deny는 hookSpecificOutput. passthrough는 출력 없음 (원래 확인 흐름)
     /// - Codex CLI: deny만 hookSpecificOutput. allow와 passthrough는 출력 없음 (Codex의 승인 정책을 그대로 따른다)
     /// - Grok Build(옛 Cursor): 늘 JSON을 낸다 (잘못된 출력은 막힘으로 본다). passthrough는 permission 없이 이어 가기
     /// - Antigravity CLI: allow는 auto_approve, deny는 decision deny, passthrough는 출력 없음
-    public static func render(_ reply: HookReply, agent: AgentKind = .claude) -> String {
+    public static func render(_ reply: HookReply, agent: AgentKind = .claude, stage: HookStage = .preToolUse) -> String {
         let reason = reply.reason.flatMap { $0.isEmpty ? nil : $0 }
             ?? (reply.decision == .allow ? defaultAllowReason : defaultDenyReason)
+        if stage == .permissionRequest {
+            // 권한 요청 훅은 Claude Code에만 넣는다. 다른 에이전트라면 아무것도 바꾸지 않는다
+            guard agent == .claude else { return "" }
+            var decision: [JSONMember]
+            switch reply.decision {
+            case .passthrough: return ""
+            case .allow: decision = [JSONMember("behavior", .string("allow"))]
+            case .deny: decision = [JSONMember("behavior", .string("deny")), JSONMember("message", .string(reason))]
+            }
+            return JSONValue.object([
+                JSONMember("hookSpecificOutput", .object([
+                    JSONMember("hookEventName", .string("PermissionRequest")),
+                    JSONMember("decision", .object(decision)),
+                ])),
+            ]).serialized()
+        }
         switch agent {
         case .claude, .codex:
             let decision: String
@@ -123,16 +140,20 @@ public enum HookInputError: Error, LocalizedError {
 
 /// 에이전트가 표준 입력으로 주는 도구 실행 전 훅 입력 읽기
 public enum HookInput {
-    public static func parse(_ data: Data, agent: AgentKind = .claude, parentPID: Int32, parentPath: String?) throws -> HookRequest {
+    public static func parse(_ data: Data, agent: AgentKind = .claude, stage: HookStage = .preToolUse,
+                             parentPID: Int32, parentPath: String?) throws -> HookRequest {
         guard let v = try? JSONParser.parse(data), case .object = v else { throw HookInputError.notJSONObject }
         var tool: String?
         var input: JSONValue?
         var cwd = v["cwd"]?.stringValue
         var session = v["session_id"]?.stringValue
+        var thread: String?
         switch agent {
         case .claude, .codex:
             tool = v["tool_name"]?.stringValue
             input = v["tool_input"]
+            // Claude Code의 하위 에이전트는 대화(session_id)를 같이 쓰고 agent_id로 갈린다
+            if agent == .claude { thread = v["agent_id"]?.stringValue }
         case .cursor:
             tool = v["tool_name"]?.stringValue
             input = v["tool_input"]
@@ -156,7 +177,7 @@ public enum HookInput {
         // 키 순서를 지킨 채 원문 그대로 넘긴다 (승인 패널이 그대로 보여 준다)
         return HookRequest(toolName: tool, toolInputJSON: input.map { $0.serialized() } ?? "{}", cwd: cwd,
                            sessionID: session, parentPID: parentPID, parentPath: parentPath,
-                           agentKind: agent == .claude ? nil : agent)
+                           agentKind: agent == .claude ? nil : agent, stage: stage == .preToolUse ? nil : stage, threadID: thread)
     }
 }
 
@@ -197,15 +218,15 @@ public enum NoticeInput {
     }
 }
 
-/// `retouch hook pre-tool-use`의 판단 과정. 명령줄 도구가 부르고, 테스트는 가짜 코어로 부른다.
+/// `retouch hook pre-tool-use`와 `permission-request`의 판단 과정. 명령줄 도구가 부르고, 테스트는 가짜 코어로 부른다.
 /// 어떤 오류든 HookFallback으로 결정한다
 public enum HookRunner {
-    public static func decide(input: Data, agent: AgentKind = .claude, parentPID: Int32, parentPath: String?,
-                              core: (IPCRequest) throws -> IPCResponse,
+    public static func decide(input: Data, agent: AgentKind = .claude, stage: HookStage = .preToolUse, parentPID: Int32,
+                              parentPath: String?, core: (IPCRequest) throws -> IPCResponse,
                               freezeFileURL: URL, audit: AuditLog?) -> HookReply {
         var toolName = "?"
         do {
-            let req = try HookInput.parse(input, agent: agent, parentPID: parentPID, parentPath: parentPath)
+            let req = try HookInput.parse(input, agent: agent, stage: stage, parentPID: parentPID, parentPath: parentPath)
             toolName = req.toolName
             guard case .hook(let reply) = try core(.hook(req)) else { throw HookInputError.unexpectedReply }
             return reply

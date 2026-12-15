@@ -153,6 +153,22 @@
         }
       }
     },
+    "%@ · 에이전트 창에 맡김 (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Left to the agent window (%@)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · 에이전트 창에 맡김 (%2$@)"
+          }
+        }
+      }
+    },
     "%@ · 할 일을 마쳤습니다" : {
       "localizations" : {
         "en" : {
@@ -1022,12 +1038,12 @@
         }
       }
     },
-    "Claude Code 훅(PreToolUse, Notification, Stop)을 설치했습니다: %@" : {
+    "Claude Code 훅(PreToolUse, PermissionRequest, Notification, Stop)을 설치했습니다: %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installed Claude Code hooks (PreToolUse, Notification, Stop): %@"
+            "value" : "Installed Claude Code hooks (PreToolUse, PermissionRequest, Notification, Stop): %@"
           }
         }
       }
@@ -1038,6 +1054,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Removed the Claude Code hook"
+          }
+        }
+      }
+    },
+    "Claude Code가 권한을 물으면 확인 창과 함께 승인 패널을 띄웁니다. 어느 쪽에서 답해도 됩니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When Claude Code asks for permission, the approval panel appears alongside its prompt. Answer in either place"
           }
         }
       }
@@ -1755,12 +1781,12 @@
         }
       }
     },
-    "retouch %@: Retouch 명령줄 도구\n\n사용법: retouch <명령> [옵션]\n\n에이전트 연동\n  hook pre-tool-use     도구 실행 전 훅으로 불린다 (표준 입력의 JSON을 읽어 코어에 묻는다)\n  hook notification     에이전트가 사람을 기다린다는 알림 훅으로 불린다\n  hook stop             에이전트가 할 일을 마쳤다는 훅으로 불린다\n                        훅마다 --agent claude|codex|cursor|antigravity (기본 claude)\n  mcp                   MCP 서버를 표준 입출력으로 실행한다 (에이전트가 띄운다)\n\n상태와 멈추기\n  status [--json]       코어 상태를 보여 준다\n  freeze [이유…]        모든 에이전트를 멈춘다. 재개는 트랙패드 ✓나 Touch ID로만 할 수 있다\n\n설치\n  install-hook          ~/.claude/settings.json에 PreToolUse 훅을 넣는다\n  uninstall-hook        그 훅을 뺀다 (멈춤 중에는 할 수 없다)\n  print-managed-hook    관리자용 관리형 설정 조각을 출력한다\n  install-mcp           ~/.claude.json에 retouch MCP 서버를 등록한다\n  uninstall-mcp         그 등록을 지운다\n  uninstall --yes       훅, MCP 등록, ~/Library/Application Support/Retouch를 지운다\n\n기타\n  version               버전을 출력한다\n  help                  이 도움말\n\nRetouch는 실수하거나 화면을 잘못 읽은 에이전트를 사람이 즉시 세우는 안전장치입니다.\n같은 사용자 계정에서 셸을 쥔 채 작정하고 우회하는 프로그램을 가두는 보안 경계는 아닙니다." : {
+    "retouch %@: Retouch 명령줄 도구\n\n사용법: retouch <명령> [옵션]\n\n에이전트 연동\n  hook pre-tool-use     도구 실행 전 훅으로 불린다 (표준 입력의 JSON을 읽어 코어에 묻는다)\n  hook permission-request\n                        Claude Code가 사람에게 권한을 물을 때 불린다 (승인 패널에 띄운다)\n  hook notification     에이전트가 사람을 기다린다는 알림 훅으로 불린다\n  hook stop             에이전트가 할 일을 마쳤다는 훅으로 불린다\n                        훅마다 --agent claude|codex|cursor|antigravity (기본 claude)\n  mcp                   MCP 서버를 표준 입출력으로 실행한다 (에이전트가 띄운다)\n\n상태와 멈추기\n  status [--json]       코어 상태를 보여 준다\n  freeze [이유…]        모든 에이전트를 멈춘다. 재개는 트랙패드 ✓나 Touch ID로만 할 수 있다\n\n설치\n  install-hook          ~/.claude/settings.json에 Retouch 훅을 넣는다\n  uninstall-hook        그 훅을 뺀다 (멈춤 중에는 할 수 없다)\n  print-managed-hook    관리자용 관리형 설정 조각을 출력한다\n  install-mcp           ~/.claude.json에 retouch MCP 서버를 등록한다\n  uninstall-mcp         그 등록을 지운다\n  uninstall --yes       훅, MCP 등록, ~/Library/Application Support/Retouch를 지운다\n\n기타\n  version               버전을 출력한다\n  help                  이 도움말\n\nRetouch는 실수하거나 화면을 잘못 읽은 에이전트를 사람이 즉시 세우는 안전장치입니다.\n같은 사용자 계정에서 셸을 쥔 채 작정하고 우회하는 프로그램을 가두는 보안 경계는 아닙니다." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "retouch %@: Retouch command-line tool\n\nUsage: retouch <command> [options]\n\nAgent Integration\n  hook pre-tool-use     Called as the pre-tool-use hook (reads JSON from standard input and asks the core)\n  hook notification     Called as the notification hook when an agent is waiting for you\n  hook stop             Called as the hook when an agent has finished\n                        Each hook takes --agent claude|codex|cursor|antigravity (default claude)\n  mcp                   Run the MCP server over standard input/output (launched by the agent)\n\nStatus and Freeze\n  status [--json]       Show core status\n  freeze [reason…]      Freeze all agents. Resume only with a trackpad ✓ or Touch ID\n\nInstallation\n  install-hook          Add the PreToolUse hook to ~/.claude/settings.json\n  uninstall-hook        Remove that hook (not allowed while frozen)\n  print-managed-hook    Print a managed settings snippet for administrators\n  install-mcp           Register the retouch MCP server in ~/.claude.json\n  uninstall-mcp         Remove that registration\n  uninstall --yes       Remove the hooks, the MCP registration, and ~/Library/Application Support/Retouch\n\nOther\n  version               Print the version\n  help                  Show this help\n\nRetouch is a safety mechanism that lets a person instantly stop an agent that makes a mistake or misreads the screen.\nIt is not a security boundary that can contain a program holding a shell in the same user account and determined to get around it."
+            "value" : "retouch %@: Retouch command-line tool\n\nUsage: retouch <command> [options]\n\nAgent Integration\n  hook pre-tool-use     Called as the pre-tool-use hook (reads JSON from standard input and asks the core)\n  hook permission-request\n                        Called when Claude Code asks you for permission (shows it in the approval panel)\n  hook notification     Called as the notification hook when an agent is waiting for you\n  hook stop             Called as the hook when an agent has finished\n                        Each hook takes --agent claude|codex|cursor|antigravity (default claude)\n  mcp                   Run the MCP server over standard input/output (launched by the agent)\n\nStatus and Freeze\n  status [--json]       Show core status\n  freeze [reason…]      Freeze all agents. Resume only with a trackpad ✓ or Touch ID\n\nInstallation\n  install-hook          Add the Retouch hooks to ~/.claude/settings.json\n  uninstall-hook        Remove those hooks (not allowed while frozen)\n  print-managed-hook    Print a managed settings snippet for administrators\n  install-mcp           Register the retouch MCP server in ~/.claude.json\n  uninstall-mcp         Remove that registration\n  uninstall --yes       Remove the hooks, the MCP registration, and ~/Library/Application Support/Retouch\n\nOther\n  version               Print the version\n  help                  Show this help\n\nRetouch is a safety mechanism that lets a person instantly stop an agent that makes a mistake or misreads the screen.\nIt is not a security boundary that can contain a program holding a shell in the same user account and determined to get around it."
           }
         }
       }
@@ -3858,16 +3884,6 @@
         }
       }
     },
-    "목록에 맞는 도구 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜹니다. 트랙패드 ✓로 허용하고, X나 60초 경과로 거부합니다. 목록에 없는 호출은 에이전트의 원래 확인 창으로 갑니다.\n\n패턴은 도구 이름과 인자로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. 결제나 삭제 같은 위험은 Retouch가 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구를 통째로 넣을 수는 없습니다.\n\n묶음 승인: 승인 패널에서 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 정한 시간 동안 같은 에이전트의 같은 요청(같은 명령, 같은 파일)은 ✓ 없이 허용합니다. 멈추면 모두 거둡니다.\n\n이 구역을 바꾸면 트랙패드 ✓로 확인해야 적용됩니다." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tool calls that match the list appear in the approval panel in the middle of the screen, with their actual arguments. Draw ✓ on the trackpad to allow; X or 60 seconds passing denies. Calls not on the list go to the agent's own confirmation prompt.\n\nWrite patterns as a tool name with arguments. For example, Bash(npm test:*) matches commands starting with npm test, and Edit(src/**) matches edits to files in the src folder. Retouch can't judge risks such as payments or deletions, so you can't add Bash or computer-use tools as a whole.\n\nBatch approval: In the approval panel, choose 'Don't ask again for the same request' and draw ✓. For the set time, the same request (same command, same file) from the same agent is allowed without a ✓. Freezing revokes all of these.\n\nChanges to this section take effect only after you confirm with a trackpad ✓."
-          }
-        }
-      }
-    },
     "묶음 승인" : {
       "localizations" : {
         "en" : {
@@ -4170,12 +4186,12 @@
         }
       }
     },
-    "비어 있으면 모든 확인은 에이전트의 원래 확인 창으로 갑니다" : {
+    "비어 있으면 허용 목록으로 띄우는 호출은 없습니다" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When empty, all confirmations go to the agent's own confirmation prompt"
+            "value" : "When empty, no calls are shown through the allow list"
           }
         }
       }
@@ -5792,6 +5808,46 @@
         }
       }
     },
+    "에이전트 창에서 답하기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer in the agent window"
+          }
+        }
+      }
+    },
+    "에이전트 창으로 넘김" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left to the agent window"
+          }
+        }
+      }
+    },
+    "에이전트가 거둠" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Withdrawn by the agent"
+          }
+        }
+      }
+    },
+    "에이전트가 권한을 묻습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An agent is asking for permission"
+          }
+        }
+      }
+    },
     "에이전트가 기다립니다" : {
       "localizations" : {
         "en" : {
@@ -5918,6 +5974,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agents resumed"
+          }
+        }
+      }
+    },
+    "에이전트의 권한 확인: Claude Code가 사람에게 권한을 물을 때(허용 규칙에 없는 명령, 파일 편집 등) 그 요청을 화면 가운데 승인 패널에도 띄웁니다. 트랙패드 ✓로 허용하고 X로 거부합니다. Claude Code 창에서 답해도 되고, 그러면 패널은 다음 도구 호출 때 내려갑니다. '에이전트 창에서 답하기'를 누르거나 60초가 지나면 패널만 내립니다. Claude Code에서 이미 허용한 호출에는 뜨지 않습니다. 이 기능을 쓰려면 Claude Code 연결이 최신이어야 합니다.\n\n허용 목록: 목록에 맞는 도구 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜹니다. 트랙패드 ✓로 허용하고, X나 60초 경과로 거부합니다. 목록에 없는 호출은 에이전트의 원래 흐름을 따릅니다.\n\n패턴은 도구 이름과 인자로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. 결제나 삭제 같은 위험은 Retouch가 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구를 통째로 넣을 수는 없습니다.\n\n묶음 승인: 승인 패널에서 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 정한 시간 동안 같은 에이전트의 같은 요청(같은 명령, 같은 파일)은 ✓ 없이 허용합니다. 멈추면 모두 거둡니다.\n\n이 구역을 바꾸면 트랙패드 ✓로 확인해야 적용됩니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent permission prompts: When Claude Code asks you for permission (a command not covered by its allow rules, a file edit, and so on), the request also appears in the approval panel in the middle of the screen. Draw ✓ on the trackpad to allow and X to deny. You can also answer in the Claude Code window; the panel then closes at the next tool call. Clicking 'Answer in the agent window' or letting 60 seconds pass only closes the panel. Calls Claude Code already allows never show up. This needs an up-to-date Claude Code connection.\n\nAllow list: Tool calls that match the list appear in the approval panel in the middle of the screen, with their actual arguments. Draw ✓ on the trackpad to allow; X or 60 seconds passing denies. Calls not on the list follow the agent's own flow.\n\nWrite patterns as a tool name with arguments. For example, Bash(npm test:*) matches commands starting with npm test, and Edit(src/**) matches edits to files in the src folder. Retouch can't judge risks such as payments or deletions, so you can't add Bash or computer-use tools as a whole.\n\nBatch approval: In the approval panel, choose 'Don't ask again for the same request' and draw ✓. For the set time, the same request (same command, same file) from the same agent is allowed without a ✓. Freezing revokes all of these.\n\nChanges to this section take effect only after you confirm with a trackpad ✓."
+          }
+        }
+      }
+    },
+    "에이전트의 권한 확인을 트랙패드로" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer agent permission prompts on the trackpad"
           }
         }
       }
@@ -7528,6 +7604,16 @@
         }
       }
     },
+    "출처      에이전트의 권한 확인 창" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source     The agent's permission prompt"
+          }
+        }
+      }
+    },
     "충돌 점검" : {
       "localizations" : {
         "en" : {
@@ -8236,6 +8322,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Draw ✓ on the trackpad to allow, or X to deny. Denied after 60 seconds."
+          }
+        }
+      }
+    },
+    "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 에이전트 창의 확인에 답해도 됩니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw ✓ on the trackpad to allow or X to deny. You can also answer the prompt in the agent window."
           }
         }
       }

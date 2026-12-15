@@ -104,6 +104,32 @@ import Testing
         #expect(HookOutput.render(HookReply(decision: .passthrough)) == "")
         #expect(HookOutput.render(HookReply(decision: .passthrough, reason: "x")) == "")
     }
+
+    /// Claude Code PermissionRequest: {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":…}}}
+    @Test func permissionRequestShapes() throws {
+        func parts(_ s: String) -> (event: String?, decision: [String: Any]?) {
+            let o = jsonObject(s)?["hookSpecificOutput"] as? [String: Any]
+            return (o?["hookEventName"] as? String, o?["decision"] as? [String: Any])
+        }
+        let allow = parts(HookOutput.render(HookReply(decision: .allow, reason: "✓"), stage: .permissionRequest))
+        #expect(allow.event == "PermissionRequest")
+        #expect(allow.decision?.keys.sorted() == ["behavior"])
+        #expect(allow.decision?["behavior"] as? String == "allow")
+
+        let deny = parts(HookOutput.render(HookReply(decision: .deny, reason: "Retouch: 사람이 거부"), stage: .permissionRequest))
+        #expect(deny.event == "PermissionRequest")
+        #expect(deny.decision?["behavior"] as? String == "deny")
+        #expect(deny.decision?["message"] as? String == "Retouch: 사람이 거부")
+        #expect(deny.decision?["interrupt"] == nil)
+        let s = HookOutput.render(HookReply(decision: .deny), stage: .permissionRequest)
+        #expect(!s.contains("permissionDecision") && !s.contains("\n"))
+
+        // 원래 확인 창으로 넘길 때는 아무것도 내지 않는다. 다른 에이전트에는 이 훅을 넣지 않는다
+        #expect(HookOutput.render(HookReply(decision: .passthrough), stage: .permissionRequest) == "")
+        for agent in [AgentKind.codex, .cursor, .antigravity] {
+            #expect(HookOutput.render(HookReply(decision: .allow), agent: agent, stage: .permissionRequest) == "")
+        }
+    }
 }
 
 @Suite struct HookInputTests {
@@ -126,6 +152,38 @@ import Testing
         let r = try HookInput.parse(Data(#"{"tool_name":"mcp__x__y"}"#.utf8), parentPID: 1, parentPath: nil)
         #expect(r.toolInputJSON == "{}")
         #expect(r.cwd == nil)
+    }
+
+    static let permissionSample = """
+    {"session_id":"abc-123","transcript_path":"/t.jsonl","cwd":"/work/p","permission_mode":"default",
+     "hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"rm -rf node_modules"},
+     "permission_suggestions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"rm -rf node_modules"}],
+                                "behavior":"allow","destination":"localSettings"}]}
+    """
+
+    @Test func parsesPermissionRequest() throws {
+        let r = try HookInput.parse(Data(Self.permissionSample.utf8), stage: .permissionRequest, parentPID: 77, parentPath: nil)
+        #expect(r.isPermissionRequest)
+        #expect(r.toolName == "Bash")
+        #expect(r.sessionID == "abc-123")
+        #expect(r.cwd == "/work/p")
+        #expect(r.toolInputJSON == #"{"command":"rm -rf node_modules"}"#)
+        // 도구 실행 전 훅은 stage를 비워 둔다 (예전 코어와 주고받는 꼴 그대로)
+        let pre = try HookInput.parse(Data(Self.sample.utf8), parentPID: 77, parentPath: nil)
+        #expect(pre.stage == nil && !pre.isPermissionRequest)
+        let old = try JSONDecoder().decode(HookRequest.self, from: Data(#"{"toolName":"Bash","toolInputJSON":"{}","parentPID":1}"#.utf8))
+        #expect(!old.isPermissionRequest)
+        let round = try JSONDecoder().decode(HookRequest.self, from: JSONEncoder().encode(r))
+        #expect(round.isPermissionRequest)
+        // 하위 에이전트는 같은 대화에서 agent_id로 갈린다
+        #expect(r.threadID == nil)
+        let sub = try HookInput.parse(Data(#"{"session_id":"abc-123","agent_id":"a1","tool_name":"Bash","tool_input":{}}"#.utf8),
+                                      parentPID: 77, parentPath: nil)
+        #expect(sub.threadID == "a1")
+        #expect(!sub.sameThread(as: r) && sub.sameThread(as: sub) && r.sameThread(as: pre))
+        var noSession = r
+        noSession.sessionID = nil
+        #expect(!noSession.sameThread(as: noSession))
     }
 
     @Test(arguments: ["", "nope", "[]", #"{"tool_input":{}}"#, #"{"tool_name":""}"#, #"{"tool_name":5}"#])
@@ -170,6 +228,22 @@ import Testing
         #expect(text.contains(#""event":"hook.fallback""#))
         #expect(text.contains(#""decision":"deny""#))
         #expect(AuditLog.verify(url: auditURL).ok)
+    }
+
+    @Test func permissionRequestReachesCoreAndFallsBackToAgent() throws {
+        let tmp = try TempDir()
+        let seen = Box<HookRequest?>(nil)
+        let input = Data(HookInputTests.permissionSample.utf8)
+        let r = HookRunner.decide(input: input, stage: .permissionRequest, parentPID: 9, parentPath: nil, core: { req in
+            if case .hook(let h) = req { seen.value = h }
+            return .hook(HookReply(decision: .allow))
+        }, freezeFileURL: tmp.file("freeze.json"), audit: nil)
+        #expect(r.decision == .allow)
+        #expect(seen.value?.isPermissionRequest == true)
+        // 코어가 없으면 멈춤 상태만 본다: 멈추지 않았으면 원래 확인 창
+        let unreachable: (IPCRequest) throws -> IPCResponse = { _ in throw CoreClientError.unreachable("없음") }
+        #expect(HookRunner.decide(input: input, stage: .permissionRequest, parentPID: 1, parentPath: nil, core: unreachable,
+                                  freezeFileURL: tmp.file("freeze.json"), audit: nil).decision == .passthrough)
     }
 
     @Test func unexpectedReplyOrBadInputFallsBack() throws {

@@ -524,8 +524,11 @@ private struct AgentApprovalSection: View {
     var body: some View {
         @Bindable var state = state
         Section {
+            Toggle(isOn: $state.config.agent.approvePermissionRequests) {
+                TitleCaption("에이전트의 권한 확인을 트랙패드로", "Claude Code가 권한을 물으면 확인 창과 함께 승인 패널을 띄웁니다. 어느 쪽에서 답해도 됩니다")
+            }
             StringListEditor(items: $state.config.agent.gestureApproval, placeholder: "예: Bash(npm test:*)",
-                             emptyText: "비어 있으면 모든 확인은 에이전트의 원래 확인 창으로 갑니다",
+                             emptyText: "비어 있으면 허용 목록으로 띄우는 호출은 없습니다",
                              monospaced: true, validate: ApprovalPattern.validate)
             Picker(selection: $state.config.agent.approvalGrantMinutes) {
                 Text("끔").tag(0)
@@ -534,7 +537,7 @@ private struct AgentApprovalSection: View {
                 TitleCaption("같은 요청 묶음 승인", "승인 패널에서 고르면 이 시간 동안 다시 묻지 않습니다")
             }
         } header: {
-            InfoHeader("트랙패드로 승인", info: "목록에 맞는 도구 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜹니다. 트랙패드 ✓로 허용하고, X나 60초 경과로 거부합니다. 목록에 없는 호출은 에이전트의 원래 확인 창으로 갑니다.\n\n패턴은 도구 이름과 인자로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. 결제나 삭제 같은 위험은 Retouch가 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구를 통째로 넣을 수는 없습니다.\n\n묶음 승인: 승인 패널에서 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 정한 시간 동안 같은 에이전트의 같은 요청(같은 명령, 같은 파일)은 ✓ 없이 허용합니다. 멈추면 모두 거둡니다.\n\n이 구역을 바꾸면 트랙패드 ✓로 확인해야 적용됩니다.")
+            InfoHeader("트랙패드로 승인", info: "에이전트의 권한 확인: Claude Code가 사람에게 권한을 물을 때(허용 규칙에 없는 명령, 파일 편집 등) 그 요청을 화면 가운데 승인 패널에도 띄웁니다. 트랙패드 ✓로 허용하고 X로 거부합니다. Claude Code 창에서 답해도 되고, 그러면 패널은 다음 도구 호출 때 내려갑니다. '에이전트 창에서 답하기'를 누르거나 60초가 지나면 패널만 내립니다. Claude Code에서 이미 허용한 호출에는 뜨지 않습니다. 이 기능을 쓰려면 Claude Code 연결이 최신이어야 합니다.\n\n허용 목록: 목록에 맞는 도구 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜹니다. 트랙패드 ✓로 허용하고, X나 60초 경과로 거부합니다. 목록에 없는 호출은 에이전트의 원래 흐름을 따릅니다.\n\n패턴은 도구 이름과 인자로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. 결제나 삭제 같은 위험은 Retouch가 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구를 통째로 넣을 수는 없습니다.\n\n묶음 승인: 승인 패널에서 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 정한 시간 동안 같은 에이전트의 같은 요청(같은 명령, 같은 파일)은 ✓ 없이 허용합니다. 멈추면 모두 거둡니다.\n\n이 구역을 바꾸면 트랙패드 ✓로 확인해야 적용됩니다.")
         }
     }
 }

@@ -93,6 +93,9 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     public var knownAgents: [String] = ["com.anthropic.claudefordesktop", "com.openai.chat", "com.openai.atlas"]
     /// 트랙패드 ✓로 승인할 수 있는 도구 패턴. 기본값은 비어 있다
     public var gestureApproval: [String] = []
+    /// 에이전트가 사람에게 권한을 물을 때(Claude Code의 권한 확인 창) 승인 패널에 띄워 ✓로 허용, X로 거부한다.
+    /// 답이 없거나 사람이 패널에서 '에이전트 창에서 답하기'를 누르면 에이전트의 원래 확인 창으로 넘긴다
+    public var approvePermissionRequests = true
     public var contextClipboardFallback = false
     public var logDays = 30
     /// 멈출 때 확인된 에이전트 프로세스를 SIGSTOP으로 세운다
@@ -106,7 +109,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case safetyEnabled, freezeOnPalm, freezeShortcut, humanFirst, notAgents, knownAgents, gestureApproval,
+        case safetyEnabled, freezeOnPalm, freezeShortcut, humanFirst, notAgents, knownAgents, gestureApproval, approvePermissionRequests,
              contextClipboardFallback, logDays, stopProcesses, touchIDResume, askApp, watchOverlay, approvalGrantMinutes
     }
 
@@ -121,6 +124,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         notAgents = try c.decodeIfPresent([String].self, forKey: .notAgents) ?? d.notAgents
         knownAgents = try c.decodeIfPresent([String].self, forKey: .knownAgents) ?? d.knownAgents
         gestureApproval = try c.decodeIfPresent([String].self, forKey: .gestureApproval) ?? d.gestureApproval
+        approvePermissionRequests = try c.decodeIfPresent(Bool.self, forKey: .approvePermissionRequests) ?? d.approvePermissionRequests
         contextClipboardFallback = try c.decodeIfPresent(Bool.self, forKey: .contextClipboardFallback) ?? d.contextClipboardFallback
         logDays = try c.decodeIfPresent(Int.self, forKey: .logDays) ?? d.logDays
         stopProcesses = try c.decodeIfPresent(Bool.self, forKey: .stopProcesses) ?? d.stopProcesses

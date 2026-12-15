@@ -171,7 +171,8 @@ public final class Core: NSObject {
             let grantable = self.config.agent.approvalGrantMinutes > 0 && self.gate.isRunning && !self.options.dryRun && item.agentPID > 0
             self.overlays.showApproval(item, grantMinutes: grantable ? self.approvals.grantMinutes : 0,
                                        grantWhat: ApprovalQueue.grantKey(item.request).what,
-                                       onGrantToggle: grantable ? { [weak self] on in self?.approvals.setGrantChosen(on) } : nil)
+                                       onGrantToggle: grantable ? { [weak self] on in self?.approvals.setGrantChosen(on) } : nil,
+                                       onDefer: item.request.isPermissionRequest ? { [weak self] in self?.approvals.deferToAgent() } : nil)
             self.host.setContext { $0.approvalVisible = true }
             self.haptic()
         }
@@ -184,9 +185,12 @@ public final class Core: NSObject {
                                      "agent": item.agent, "matched": item.matched, "cwd": item.request.cwd ?? "",
                                      "input": String(item.request.toolInputJSON.prefix(2000))])
             let summary = ToolSummary.summarize(toolName: item.request.toolName, inputJSON: item.request.toolInputJSON)
-            self?.record((item.request.agentKind ?? .claude).displayName,
-                         reply.decision == .allow ? String(localized: "\(summary) · 허용 (\(how.label))")
-                                                  : String(localized: "\(summary) · 거부 (\(how.label))"))
+            let text = switch reply.decision {
+            case .allow: String(localized: "\(summary) · 허용 (\(how.label))")
+            case .deny: String(localized: "\(summary) · 거부 (\(how.label))")
+            case .passthrough: String(localized: "\(summary) · 에이전트 창에 맡김 (\(how.label))")
+            }
+            self?.record((item.request.agentKind ?? .claude).displayName, text)
         }
 
         if !options.noXPC {
@@ -645,6 +649,8 @@ public final class Core: NSObject {
         let parent = agentParent(peerPID: peerPID, claimed: n.parentPID)
         guard parent > 0 else { return }
         _ = processes.register(pid: parent, via: "훅")
+        // 할 일을 마쳤으면 그 에이전트의 권한 요청은 이미 다른 곳에서 답을 받은 것이다
+        if n.kind == .done { approvals.withdraw { $0.agentPID == parent && $0.request.isPermissionRequest } }
         let name = n.agent.displayName
         let text = n.kind == .waiting
             ? (n.message.map { String(localized: "사람을 기다림: \($0)") } ?? String(localized: "사람을 기다림"))
@@ -658,6 +664,8 @@ public final class Core: NSObject {
         if hostIsFront(parent) { return }
         waitingAgents[parent] = WaitingAgent(id: parent, name: name, kind: n.kind, message: n.message, since: Date())
         guard !options.dryRun else { return }
+        // 그 에이전트의 권한 요청을 이미 승인 패널에 띄웠으면 따로 알리지 않는다
+        if n.kind == .waiting, approvals.has(where: { $0.agentPID == parent && $0.request.isPermissionRequest }) { return }
         haptic()
         overlays.showHUD(n.kind == .waiting ? String(localized: "\(name) · 사람을 기다립니다") : String(localized: "\(name) · 할 일을 마쳤습니다"),
                          duration: 2.5)
@@ -877,21 +885,30 @@ public final class Core: NSObject {
         let summary = ToolSummary.summarize(toolName: req.toolName, inputJSON: req.toolInputJSON)
         if parent > 0 {
             agentLastHook[parent] = Date()
-            // 에이전트가 다시 움직이면 기다림 표시를 지운다
-            waitingAgents[parent] = nil
+            // 에이전트가 다시 움직이면 기다림 표시를 지운다. 권한 요청은 사람을 기다리는 중이므로 두고
+            if !req.isPermissionRequest { waitingAgents[parent] = nil }
         }
+        approvals.toolCallStarted(req)
         if freezeState.frozen {
             audit("hook_denied_frozen", ["tool": req.toolName, "agent": agent])
             record(who, String(localized: "\(summary) · 거부 (멈춤 중)"))
             reply(HookReply(decision: .deny, reason: String(localized: "Retouch: 사람이 멈춤")))
             return
         }
-        guard config.agent.safetyEnabled else { record(who, summary); reply(HookReply(decision: .passthrough)); return }
-        guard let matched = AllowList(patterns: config.agent.gestureApproval).match(toolName: req.toolName,
-                                                                                    toolInputJSON: req.toolInputJSON, cwd: req.cwd) else {
-            record(who, summary)
-            reply(HookReply(decision: .passthrough))
-            return
+        let matched: String
+        if req.isPermissionRequest {
+            // 같은 호출을 도구 실행 전 훅이 이미 활동 목록에 적었다
+            guard config.agent.safetyEnabled, config.agent.approvePermissionRequests else { reply(HookReply(decision: .passthrough)); return }
+            matched = ""
+        } else {
+            guard config.agent.safetyEnabled else { record(who, summary); reply(HookReply(decision: .passthrough)); return }
+            guard let m = AllowList(patterns: config.agent.gestureApproval).match(toolName: req.toolName,
+                                                                                  toolInputJSON: req.toolInputJSON, cwd: req.cwd) else {
+                record(who, summary)
+                reply(HookReply(decision: .passthrough))
+                return
+            }
+            matched = m
         }
         if let g = approvals.activeGrant(for: req, agentPID: parent) {
             audit("approval", ["decision": "allow", "how": "묶음 승인", "tool": req.toolName, "agent": agent, "matched": matched,
@@ -901,9 +918,10 @@ public final class Core: NSObject {
             reply(HookReply(decision: .allow, reason: String(localized: "Retouch: 사람이 \(until)까지 허용한 같은 요청")))
             return
         }
-        switch approvals.submit(req, agent: agent, agentPID: parent, matched: matched, reply: reply) {
+        switch approvals.submit(req, agent: agent, agentPID: parent, matched: matched, requesterPID: peerPID, reply: reply) {
         case .queued:
-            audit("approval_requested", ["tool": req.toolName, "agent": agent, "matched": matched])
+            audit("approval_requested", ["tool": req.toolName, "agent": agent,
+                                         req.isPermissionRequest ? "source" : "matched": req.isPermissionRequest ? "권한 확인" : matched])
         case .passthrough(let why):
             note("승인 요청을 원래 확인 창으로 넘김: \(why)")
             record(who, summary)

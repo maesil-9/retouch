@@ -70,9 +70,130 @@ struct ApprovalQueueTests {
         let (q, box) = make()
         _ = q.submit(request("A"), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
         _ = q.submit(request("B"), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        _ = q.submit(permission("C"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
         q.denyAll(reason: "Retouch: 사람이 멈춤")
-        #expect(box.replies.map(\.decision) == [.deny, .deny])
+        #expect(box.replies.map(\.decision) == [.deny, .deny, .deny])
         #expect(!q.visible)
+    }
+
+    // 에이전트의 권한 요청
+
+    func permission(_ tool: String = "Bash", session: String = "s", thread: String? = nil) -> HookRequest {
+        HookRequest(toolName: tool, toolInputJSON: #"{"command":"rm -rf build"}"#, cwd: "/tmp/p", sessionID: session,
+                    parentPID: 1, parentPath: nil, stage: .permissionRequest, threadID: thread)
+    }
+
+    @Test func permissionRequestIsApprovedOrDeniedByGesture() throws {
+        let (q, box) = make()
+        _ = q.submit(permission("A"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        let shown = try #require(q.current?.shownAt)
+        #expect(q.approve(strokeBegan: shown + 1.5, occluded: false) == nil)
+        _ = q.submit(permission("B", session: "t"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        q.deny()
+        #expect(box.replies.map(\.decision) == [.allow, .deny])
+    }
+
+    @Test func permissionRequestTimeoutGoesBackToAgent() {
+        let (q, box) = make()
+        var hows: [ApprovalQueue.How] = []
+        q.onDecided = { _, _, how in hows.append(how) }
+        _ = q.submit(permission("A"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        _ = q.submit(permission("B", session: "t"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        q.tick(now: Date().addingTimeInterval(ApprovalQueue.timeout + 1))
+        // 거부하지 않고 원래 확인 창으로 넘긴다. 줄에서 기다리던 것도
+        #expect(box.replies.map(\.decision) == [.passthrough, .passthrough])
+        #expect(hows == [.timedOut, .timedOut])
+        #expect(!q.visible)
+        // 거부가 아니므로 쉬지 않고 다음 요청을 받는다
+        let next = q.submit(permission("C"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        guard case .queued = next else { Issue.record("시간 초과 뒤에도 받아야 함"); return }
+    }
+
+    @Test func allowListTimeoutStillDenies() {
+        let (q, box) = make()
+        _ = q.submit(request(), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        q.tick(now: Date().addingTimeInterval(ApprovalQueue.timeout + 1))
+        #expect(box.replies.map(\.decision) == [.deny])
+    }
+
+    @Test func humanCanDeferPermissionRequestToAgent() {
+        let (q, box) = make()
+        _ = q.submit(request(), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        // 허용 목록의 요청은 넘길 수 없다
+        q.deferToAgent()
+        #expect(box.replies.isEmpty && q.visible)
+        q.deny()
+        #expect(box.replies.map(\.decision) == [.deny])
+        // 거부 직후 5초는 새 요청을 받지 않으므로 새 줄로 본다
+        let (q2, box2) = make()
+        _ = q2.submit(permission(), agent: "a", agentPID: 10, matched: "") { box2.replies.append($0) }
+        q2.deferToAgent()
+        #expect(box2.replies.map(\.decision) == [.passthrough])
+        #expect(!q2.visible)
+    }
+
+    @Test func parallelPermissionRequestsInOneSessionWait() {
+        let (q, box) = make()
+        // 나란히 도는 도구 호출(예: 웹 가져오기 둘)은 같은 대화에서 권한을 함께 묻는다
+        _ = q.submit(permission("A"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        _ = q.submit(permission("B"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        #expect(box.replies.isEmpty)
+        q.deny()
+        #expect(box.shown == ["A", "B"])
+    }
+
+    @Test func nextToolCallInSameThreadWithdrawsAnsweredRequest() {
+        let (q, box) = make()
+        var hows: [ApprovalQueue.How] = []
+        q.onDecided = { _, _, how in hows.append(how) }
+        _ = q.submit(permission("A", session: "s"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        _ = q.submit(permission("B", session: "s", thread: "sub1"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        _ = q.submit(permission("C", session: "t"), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        let next = request()  // 대화 s의 본 흐름
+        // 거의 같은 때 온 도구 실행 전 훅은 나란히 도는 호출이다
+        q.toolCallStarted(next, now: Date().addingTimeInterval(0.2))
+        #expect(box.replies.isEmpty)
+        // 권한 요청 훅은 거두지 않는다
+        q.toolCallStarted(permission("D"), now: Date().addingTimeInterval(5))
+        #expect(box.replies.isEmpty)
+        q.toolCallStarted(next, now: Date().addingTimeInterval(5))
+        // 본 흐름의 A만 내린다. 하위 에이전트의 B와 다른 대화의 C는 그대로
+        #expect(box.replies.map(\.decision) == [.passthrough])
+        #expect(hows == [.withdrawn])
+        #expect(box.shown == ["A", "B"])
+        var sub = request()
+        sub.threadID = "sub1"
+        q.toolCallStarted(sub, now: Date().addingTimeInterval(5))
+        #expect(box.shown == ["A", "B", "C"])
+        #expect(q.current?.request.sessionID == "t")
+    }
+
+    @Test func requestIsWithdrawnWhenHookProcessIsGone() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try p.run()
+        p.waitUntilExit()
+        let gone = p.processIdentifier
+        let (q, box) = make()
+        var hows: [ApprovalQueue.How] = []
+        q.onDecided = { _, _, how in hows.append(how) }
+        _ = q.submit(permission(), agent: "a", agentPID: 10, matched: "", requesterPID: getpid()) { box.replies.append($0) }
+        _ = q.submit(permission(session: "t"), agent: "a", agentPID: 10, matched: "", requesterPID: gone) { box.replies.append($0) }
+        q.tick(now: Date())
+        // 살아 있는 훅의 요청은 그대로, 사라진 훅의 요청은 내린다
+        #expect(box.replies.map(\.decision) == [.passthrough])
+        #expect(hows == [.withdrawn])
+        #expect(q.visible && q.current?.requesterPID == getpid())
+    }
+
+    @Test func agentFinishingWithdrawsItsPermissionRequests() {
+        let (q, box) = make()
+        _ = q.submit(request(), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
+        _ = q.submit(permission(), agent: "a", agentPID: 10, matched: "") { box.replies.append($0) }
+        _ = q.submit(permission(session: "t"), agent: "b", agentPID: 11, matched: "") { box.replies.append($0) }
+        q.withdraw { $0.agentPID == 10 && $0.request.isPermissionRequest }
+        #expect(box.replies.map(\.decision) == [.passthrough])
+        #expect(q.current?.request.isPermissionRequest == false)
     }
 }
 

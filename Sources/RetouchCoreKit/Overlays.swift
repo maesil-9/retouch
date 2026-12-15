@@ -235,24 +235,30 @@ final class Overlays {
 
     private(set) var approvalPanel: OverlayPanel?
     private var grantToggle: ((Bool) -> Void)?
+    private var deferAction: (() -> Void)?
     private var grantHint: NSTextField?
     private var grantMinutes = 0
+    private var approvalIsPermission = false
 
-    /// grantMinutes가 0보다 크면 '같은 요청은 다시 묻지 않기' 상자를 둔다. 사람의 클릭만 받는다
+    /// grantMinutes가 0보다 크면 '같은 요청은 다시 묻지 않기' 상자를 둔다. onDefer가 있으면 '에이전트 창에서 답하기' 단추를 둔다.
+    /// 둘 다 사람의 클릭만 받는다
     func showApproval(_ item: ApprovalQueue.Item, grantMinutes: Int = 0, grantWhat: String = "",
-                      onGrantToggle: ((Bool) -> Void)? = nil) {
+                      onGrantToggle: ((Bool) -> Void)? = nil, onDefer: (() -> Void)? = nil) {
         hideApproval()
         guard !muted else { return }
         guard let s = NSScreen.main ?? NSScreen.screens.first else { return }
         let grantable = grantMinutes > 0 && onGrantToggle != nil
         self.grantMinutes = grantMinutes
         grantToggle = grantable ? onGrantToggle : nil
+        deferAction = onDefer
+        approvalIsPermission = item.request.isPermissionRequest
         let size = CGSize(width: min(760, s.frame.width - 80), height: grantable ? 470 : 430)
         let frame = CGRect(x: s.frame.midX - size.width / 2, y: s.frame.midY - size.height / 2, width: size.width, height: size.height)
-        // 상자가 있으면 마우스를 받는다. 합성 클릭은 EventGate가 버리고, 상자는 출처가 사람인 클릭만 받는다
-        let panel = OverlayPanel(frame: frame, level: Levels.approval, mouse: grantable)
+        // 상자나 단추가 있으면 마우스를 받는다. 합성 클릭은 EventGate가 버리고, 상자와 단추는 출처가 사람인 클릭만 받는다
+        let panel = OverlayPanel(frame: frame, level: Levels.approval, mouse: grantable || onDefer != nil)
         let (fx, hint) = Self.approvalView(item, size: size, grantable: grantable, grantMinutes: grantMinutes, grantWhat: grantWhat,
-                                           target: self, action: #selector(grantClicked(_:)))
+                                           deferrable: onDefer != nil, target: self, action: #selector(grantClicked(_:)),
+                                           deferSelector: #selector(deferClicked(_:)))
         grantHint = hint
         panel.contentView?.addSubview(fx)
         panel.orderFrontRegardless()
@@ -263,7 +269,9 @@ final class Overlays {
 
     /// 승인 패널의 내용. 창에 올리지 않고도 만들 수 있게 따로 둔다
     static func approvalView(_ item: ApprovalQueue.Item, size: CGSize, grantable: Bool, grantMinutes: Int, grantWhat: String,
-                             target: AnyObject?, action: Selector?) -> (NSView, NSTextField) {
+                             deferrable: Bool = false, target: AnyObject?, action: Selector?,
+                             deferSelector: Selector? = nil) -> (NSView, NSTextField) {
+        let permission = item.request.isPermissionRequest
         let fx = NSVisualEffectView(frame: CGRect(origin: .zero, size: size))
         fx.material = .hudWindow
         fx.state = .active
@@ -272,10 +280,18 @@ final class Overlays {
         fx.layer?.borderWidth = 2
         fx.layer?.borderColor = NSColor.systemOrange.cgColor
 
-        let title = NSTextField(labelWithString: String(localized: "에이전트가 도구를 쓰려고 합니다"))
+        let title = NSTextField(labelWithString: permission ? String(localized: "에이전트가 권한을 묻습니다")
+                                                            : String(localized: "에이전트가 도구를 쓰려고 합니다"))
         title.font = .systemFont(ofSize: 20, weight: .bold)
-        title.frame = CGRect(x: 24, y: size.height - 48, width: size.width - 48, height: 28)
+        title.frame = CGRect(x: 24, y: size.height - 48, width: size.width - 48 - (deferrable ? 220 : 0), height: 28)
         fx.addSubview(title)
+        if deferrable {
+            let b = HumanOnlyButton(title: String(localized: "에이전트 창에서 답하기"), target: target, action: deferSelector)
+            b.bezelStyle = .rounded
+            b.controlSize = .large
+            b.frame = CGRect(x: size.width - 24 - 210, y: size.height - 52, width: 210, height: 32)
+            fx.addSubview(b)
+        }
 
         let bottom: CGFloat = grantable ? 118 : 78
         let body = NSTextView(frame: CGRect(x: 24, y: bottom, width: size.width - 48, height: size.height - bottom - 62))
@@ -289,7 +305,8 @@ final class Overlays {
         lines.append(String(localized: "에이전트  \(Visible.reveal(item.agent))"))
         lines.append(String(localized: "도구      \(Visible.reveal(r.toolName))"))
         if let cwd = r.cwd { lines.append(String(localized: "작업 폴더  \(Visible.reveal(cwd))")) }
-        lines.append(String(localized: "허용 목록  \(item.matched)"))
+        lines.append(permission ? String(localized: "출처      에이전트의 권한 확인 창")
+                                : String(localized: "허용 목록  \(item.matched)"))
         lines.append("")
         lines.append(String(localized: "인자 (훅이 준 그대로)"))
         lines.append(Visible.reveal(Visible.prettyJSON(r.toolInputJSON), limit: 2400))
@@ -308,12 +325,12 @@ final class Overlays {
             box.frame = CGRect(x: 22, y: 78, width: size.width - 44, height: 24)
             fx.addSubview(box)
         }
-        let hint = NSTextField(labelWithString: String(localized: "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 60초가 지나면 거부합니다."))
+        let hint = NSTextField(labelWithString: hintText(permission: permission, grantOn: false, grantMinutes: grantMinutes))
         hint.font = .systemFont(ofSize: 14, weight: .semibold)
         hint.textColor = .systemOrange
         hint.frame = CGRect(x: 24, y: 40, width: size.width - 48, height: 22)
         fx.addSubview(hint)
-        let hint2 = NSTextField(labelWithString: grantable
+        let hint2 = NSTextField(labelWithString: grantable || deferrable
             ? String(localized: "허용과 거부는 그리기로만 합니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요.")
             : String(localized: "이 패널은 클릭과 키 입력을 받지 않습니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요."))
         hint2.font = .systemFont(ofSize: 11)
@@ -332,15 +349,29 @@ final class Overlays {
         }
         let on = sender.state == .on
         grantToggle?(on)
-        grantHint?.stringValue = on
-            ? String(localized: "트랙패드에 ✓를 그리면 허용하고, \(grantMinutes)분 동안 같은 요청은 다시 묻지 않습니다. X를 그리면 거부합니다.")
+        grantHint?.stringValue = Self.hintText(permission: approvalIsPermission, grantOn: on, grantMinutes: grantMinutes)
+    }
+
+    static func hintText(permission: Bool, grantOn: Bool, grantMinutes: Int) -> String {
+        if grantOn {
+            return String(localized: "트랙패드에 ✓를 그리면 허용하고, \(grantMinutes)분 동안 같은 요청은 다시 묻지 않습니다. X를 그리면 거부합니다.")
+        }
+        return permission
+            ? String(localized: "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 에이전트 창의 확인에 답해도 됩니다.")
             : String(localized: "트랙패드에 ✓를 그리면 허용, X를 그리면 거부합니다. 60초가 지나면 거부합니다.")
+    }
+
+    @objc private func deferClicked(_ sender: NSButton) {
+        // 사람이 누른 클릭만 받는다 (출처 PID가 0)
+        guard NSApp.currentEvent?.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) == 0 else { return }
+        deferAction?()
     }
 
     func hideApproval() {
         approvalPanel?.orderOut(nil)
         approvalPanel = nil
         grantToggle = nil
+        deferAction = nil
         grantHint = nil
         watchView?.hideStep = false
         watchView?.needsDisplay = true
@@ -573,6 +604,10 @@ final class TrailView: NSView {
 
 /// 활성화되지 않는 패널에서도 첫 클릭을 받는 확인 상자
 final class HumanOnlyCheckbox: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class HumanOnlyButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 

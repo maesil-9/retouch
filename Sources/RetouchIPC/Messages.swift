@@ -265,12 +265,31 @@ public struct HookRequest: Codable, Sendable {
     public var parentPath: String?
     /// 훅을 부른 에이전트 종류. 없으면 Claude Code
     public var agentKind: AgentKind?
+    /// 어느 훅에서 왔는지. 없으면 도구 실행 전 훅 (예전 명령줄 도구와 맞추려고 선택 값으로 둔다)
+    public var stage: HookStage?
+    /// 대화 안의 하위 에이전트 (Claude Code의 agent_id). 없으면 본 대화
+    public var threadID: String?
 
     public init(toolName: String, toolInputJSON: String, cwd: String?, sessionID: String?, parentPID: Int32, parentPath: String?,
-                agentKind: AgentKind? = nil) {
+                agentKind: AgentKind? = nil, stage: HookStage? = nil, threadID: String? = nil) {
         self.toolName = toolName; self.toolInputJSON = toolInputJSON; self.cwd = cwd; self.sessionID = sessionID
-        self.parentPID = parentPID; self.parentPath = parentPath; self.agentKind = agentKind
+        self.parentPID = parentPID; self.parentPath = parentPath; self.agentKind = agentKind; self.stage = stage
+        self.threadID = threadID
     }
+
+    public var isPermissionRequest: Bool { stage == .permissionRequest }
+
+    /// 같은 대화의 같은 흐름(본 대화 또는 같은 하위 에이전트)에서 온 요청인지. 대화를 모르면 아니다
+    public func sameThread(as other: HookRequest) -> Bool {
+        sessionID != nil && sessionID == other.sessionID && threadID == other.threadID
+    }
+}
+
+public enum HookStage: String, Codable, Sendable {
+    /// 도구를 쓰기 직전 (모든 도구 호출)
+    case preToolUse
+    /// 에이전트가 사람에게 권한을 물으려는 순간 (권한 확인 창이 뜰 호출만)
+    case permissionRequest
 }
 
 public enum HookDecision: String, Codable, Sendable {

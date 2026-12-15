@@ -15,6 +15,8 @@ retouch \(RetouchVersion.current): Retouch 명령줄 도구
 
 에이전트 연동
   hook pre-tool-use     도구 실행 전 훅으로 불린다 (표준 입력의 JSON을 읽어 코어에 묻는다)
+  hook permission-request
+                        Claude Code가 사람에게 권한을 물을 때 불린다 (승인 패널에 띄운다)
   hook notification     에이전트가 사람을 기다린다는 알림 훅으로 불린다
   hook stop             에이전트가 할 일을 마쳤다는 훅으로 불린다
                         훅마다 --agent claude|codex|cursor|antigravity (기본 claude)
@@ -25,7 +27,7 @@ retouch \(RetouchVersion.current): Retouch 명령줄 도구
   freeze [이유…]        모든 에이전트를 멈춘다. 재개는 트랙패드 ✓나 Touch ID로만 할 수 있다
 
 설치
-  install-hook          ~/.claude/settings.json에 PreToolUse 훅을 넣는다
+  install-hook          ~/.claude/settings.json에 Retouch 훅을 넣는다
   uninstall-hook        그 훅을 뺀다 (멈춤 중에는 할 수 없다)
   print-managed-hook    관리자용 관리형 설정 조각을 출력한다
   install-mcp           ~/.claude.json에 retouch MCP 서버를 등록한다
@@ -69,7 +71,8 @@ final class HookFinisher: @unchecked Sendable {
     private var done = false
 
     let agent: AgentKind
-    init(agent: AgentKind) { self.agent = agent }
+    let stage: HookStage
+    init(agent: AgentKind, stage: HookStage) { self.agent = agent; self.stage = stage }
 
     func finish(_ reply: HookReply) -> Never {
         lock.lock()
@@ -78,7 +81,7 @@ final class HookFinisher: @unchecked Sendable {
             while true { sleep(60) }
         }
         done = true
-        let out = HookOutput.render(reply, agent: agent)
+        let out = HookOutput.render(reply, agent: agent, stage: stage)
         if !out.isEmpty {
             try? FileHandle.standardOutput.write(contentsOf: Data((out + "\n").utf8))
         }
@@ -89,8 +92,10 @@ final class HookFinisher: @unchecked Sendable {
 func runHook(_ args: [String]) -> Never {
     var agent = AgentKind.claude
     if let i = args.firstIndex(of: "--agent"), i + 1 < args.count, let k = AgentKind(rawValue: args[i + 1]) { agent = k }
+    let stage: HookStage
     switch args.first {
-    case "pre-tool-use": break
+    case "pre-tool-use": stage = .preToolUse
+    case "permission-request": stage = .permissionRequest
     case "notification", "stop":
         // 알리기만 한다. 아무것도 출력하지 않고 늘 0으로 끝나 에이전트의 흐름을 바꾸지 않는다
         let input = (try? FileHandle.standardInput.readToEnd()) ?? Data()
@@ -103,7 +108,7 @@ func runHook(_ args: [String]) -> Never {
         // 모르는 훅 이벤트는 아무것도 출력하지 않아 에이전트의 원래 흐름으로 넘긴다
         exit(0)
     }
-    let finisher = HookFinisher(agent: agent)
+    let finisher = HookFinisher(agent: agent, stage: stage)
     let freezeURL = HookFallback.defaultFreezeFileURL
 
     // 훅 제한(120초)보다 먼저 스스로 결정한다
@@ -118,7 +123,7 @@ func runHook(_ args: [String]) -> Never {
     let input = (try? FileHandle.standardInput.readToEnd()) ?? Data()
     let parent = ProcessLookup.agentParent()
     let reply = HookRunner.decide(
-        input: input, agent: agent, parentPID: parent.pid, parentPath: parent.path,
+        input: input, agent: agent, stage: stage, parentPID: parent.pid, parentPath: parent.path,
         core: { try CoreClient.shared.requestSync($0, timeout: 62) },
         freezeFileURL: freezeURL, audit: AuditLog.shared)
     finisher.finish(reply)
@@ -300,7 +305,7 @@ func runInstallHook() -> Int32 {
     let path = ClaudeIntegration.cliPath
     let r = attempt(String(localized: "훅 설치 실패")) { try ClaudeIntegration.installHook(cliPath: path) }
     guard r == 0 else { return r }
-    oprint(String(localized: "Claude Code 훅(PreToolUse, Notification, Stop)을 설치했습니다: \(ClaudeIntegration.defaultSettingsURL.path)"))
+    oprint(String(localized: "Claude Code 훅(PreToolUse, PermissionRequest, Notification, Stop)을 설치했습니다: \(ClaudeIntegration.defaultSettingsURL.path)"))
     oprint(String(localized: "명령: \(path) hook pre-tool-use"))
     oprint(String(localized: "이미 열려 있는 Claude Code 세션은 /hooks에서 확인하거나 다시 시작하세요."))
     if case .managed = ClaudeIntegration.hookState() {

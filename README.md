@@ -73,7 +73,7 @@ Step in on an AI agent from the trackpad while it works, whether it's a computer
 | Gesture | What it does |
 |---|---|
 | Cover the trackpad with your palm (or ⌃⌥⌘.) | **Freeze.** Blocks agent input, turns the screen edges red, and temporarily suspends identified agent processes |
-| Draw ✓ (or Touch ID) | **Resume, Approve.** Lifts the freeze, or accepts the approval request shown in the middle of the screen |
+| Draw ✓ (or Touch ID) | **Resume, Approve.** Lifts the freeze, or accepts the approval request shown in the middle of the screen (including an agent's permission prompt) |
 | Draw X | **Deny.** Rejects the approval request |
 | With the cursor over a target, hold three fingers down for 1.2 seconds | **Point.** Lets the agent pick up what you pointed at within 30 seconds. Sends it straight to Claude Code sessions with the channel turned on |
 | Draw ? | **Ask.** Brings the agent app to the front |
@@ -86,6 +86,7 @@ When frozen, the screen shows what the agent has done since the last resume (too
 **Connecting Claude Code.** In Settings > Agents, click Connect next to Claude Code to add Retouch's hooks and MCP server to your Claude Code settings.
 
 - While frozen, Claude Code's tool calls are blocked.
+- When Claude Code asks for permission to run a command or edit a file, the request also appears in the approval panel in the middle of the screen, alongside Claude Code's own prompt. Draw ✓ to allow or X to deny. You can still answer in the Claude Code window, and after 60 seconds only the panel closes. You can turn this off in Settings > Agents.
 - Calls that match the allow list (patterns like `Bash(npm test:*)`) appear in the approval panel. Draw ✓ to allow; drawing X or letting 60 seconds pass denies. If you click "Don't ask again for the same request" in the panel and then draw ✓, the same request won't be asked again for 10 minutes.
 - When Claude Code is waiting for you or finishes its task, Retouch lets you know with a trackpad haptic, a notice next to the cursor, and the menu bar icon.
 
