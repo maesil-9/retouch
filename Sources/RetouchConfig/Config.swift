@@ -115,7 +115,29 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     public var approveAllPending = false
     /// 승인 패널에서 '자동 승인'을 고르고 ✓하면 이 시간(분, 최대 24시간) 동안 모든 승인 요청을 ✓ 없이 허용한다. 0이면 이 선택지를 숨긴다
     public var autoApproveMinutes = 0
+    /// 자동 승인 중에도 alwaysAsk 목록에 맞는 요청은 승인 패널에 띄워 묻는다
+    public var alwaysAskEnabled = true
+    /// 자동 승인 중에도 묻는 도구 패턴 (AgentBridge.AskList). 비우면 비운 채로 둔다
+    public var alwaysAsk: [String] = AgentSettings.defaultAlwaysAsk
     public init() {}
+
+    /// 항상 묻기의 기본 목록: 되돌리기 어렵거나 밖으로 나가는 일, 열쇠와 에이전트 설정에 손대는 일
+    public static let defaultAlwaysAsk = [
+        "Bash(git push:*)",
+        "Bash(git reset --hard:*)",
+        "Bash(git clean:*)",
+        "Bash(rm:*)",
+        "Bash(sudo:*)",
+        "Bash(security:*)",
+        "Bash(npm publish:*)",
+        "Bash(gh release:*)",
+        "Bash(gh pr merge:*)",
+        "Edit(~/.claude/settings*.json)",
+        "Edit(**/.claude/settings*.json)",
+        "Edit(~/.claude.json)",
+        "Edit(~/.ssh/**)",
+        "Read(~/.ssh/**)",
+    ]
 
     /// 승인 패널의 자동 승인 시간으로 고를 수 있는 값 (분)
     public static let autoApproveChoices = [0, 15, 30, 60, 120, 240, 480, 720, 1440]
@@ -123,7 +145,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case safetyEnabled, freezeOnPalm, freezeShortcut, humanFirst, notAgents, knownAgents, gestureApproval, approvePermissionRequests,
              contextClipboardFallback, logDays, stopProcesses, touchIDResume, askApp, watchOverlay, approvalGrantMinutes,
-             approveAllPending, autoApproveMinutes
+             approveAllPending, autoApproveMinutes, alwaysAskEnabled, alwaysAsk
     }
 
     /// 빠진 열쇠는 기본값으로 둔다. 확인된 안전 설정 파일은 예전 버전이 쓴 것일 수 있다
@@ -147,6 +169,8 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         approvalGrantMinutes = try c.decodeIfPresent(Int.self, forKey: .approvalGrantMinutes) ?? d.approvalGrantMinutes
         approveAllPending = try c.decodeIfPresent(Bool.self, forKey: .approveAllPending) ?? d.approveAllPending
         autoApproveMinutes = try c.decodeIfPresent(Int.self, forKey: .autoApproveMinutes) ?? d.autoApproveMinutes
+        alwaysAskEnabled = try c.decodeIfPresent(Bool.self, forKey: .alwaysAskEnabled) ?? d.alwaysAskEnabled
+        alwaysAsk = try c.decodeIfPresent([String].self, forKey: .alwaysAsk) ?? d.alwaysAsk
     }
 }
 

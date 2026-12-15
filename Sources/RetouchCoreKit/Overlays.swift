@@ -270,11 +270,13 @@ final class Overlays {
         var grantMinutes = 0
         var autoOn = false
         var autoMinutes = 0
+        /// 자동 승인 중에도 항상 묻기 목록에 맞는 요청은 묻는다
+        var autoExcept = false
     }
 
     /// grantMinutes가 0보다 크면 '같은 요청은 다시 묻지 않기' 상자를, autoMinutes가 0보다 크면 '자동 승인' 상자를 둔다.
     /// onDefer가 있으면 '에이전트 창에서 답하기' 단추를 둔다. 모두 사람의 클릭만 받는다
-    func showApproval(_ items: [ApprovalQueue.Item], grantMinutes: Int = 0, autoMinutes: Int = 0,
+    func showApproval(_ items: [ApprovalQueue.Item], grantMinutes: Int = 0, autoMinutes: Int = 0, autoExcept: Bool = false,
                       onGrantToggle: ((Bool) -> Void)? = nil, onAutoToggle: ((Bool) -> Void)? = nil, onDefer: (() -> Void)? = nil) {
         hideApproval()
         guard !muted, !items.isEmpty else { return }
@@ -286,14 +288,16 @@ final class Overlays {
         autoToggle = autoable ? onAutoToggle : nil
         deferAction = onDefer
         approvalState = ApprovalHintState(permission: items.contains { $0.request.isPermissionRequest }, count: items.count,
-                                          grantMinutes: grantable ? grantMinutes : 0, autoMinutes: autoable ? autoMinutes : 0)
+                                          grantMinutes: grantable ? grantMinutes : 0, autoMinutes: autoable ? autoMinutes : 0,
+                                          autoExcept: autoExcept)
         let boxes = (grantable ? 1 : 0) + (autoable ? 1 : 0)
         let size = CGSize(width: min(760, s.frame.width - 80), height: CGFloat(430 + 34 * boxes))
         let frame = CGRect(x: s.frame.midX - size.width / 2, y: s.frame.midY - size.height / 2, width: size.width, height: size.height)
         // 상자나 단추가 있으면 마우스를 받는다. 합성 클릭은 EventGate가 버리고, 상자와 단추는 출처가 사람인 클릭만 받는다
         let panel = OverlayPanel(frame: frame, level: Levels.approval, mouse: boxes > 0 || onDefer != nil)
         let (fx, parts) = Self.approvalView(items, size: size, grantable: grantable, grantMinutes: grantMinutes,
-                                            autoable: autoable, autoMinutes: autoMinutes, deferrable: onDefer != nil, target: self,
+                                            autoable: autoable, autoMinutes: autoMinutes, autoExcept: autoExcept,
+                                            deferrable: onDefer != nil, target: self,
                                             grantSelector: #selector(grantClicked(_:)), autoSelector: #selector(autoClicked(_:)),
                                             deferSelector: #selector(deferClicked(_:)))
         approvalParts = parts
@@ -339,6 +343,9 @@ final class Overlays {
             if let cwd = r.cwd { lines.append(String(localized: "작업 폴더  \(Visible.reveal(cwd))")) }
             lines.append(r.isPermissionRequest ? String(localized: "출처      에이전트의 권한 확인 창")
                                                : String(localized: "허용 목록  \(item.matched)"))
+            if item.askedDuringAuto, let ask = item.alwaysAsk {
+                lines.append(String(localized: "항상 묻기  \(ask) (자동 승인 중에도 묻습니다)"))
+            }
             lines.append("")
             lines.append(String(localized: "인자 (훅이 준 그대로)"))
             lines.append(Visible.reveal(Visible.prettyJSON(r.toolInputJSON), limit: 2400))
@@ -347,7 +354,8 @@ final class Overlays {
         for (k, item) in items.enumerated() {
             let r = item.request
             let source = r.isPermissionRequest ? String(localized: "권한 확인") : String(localized: "허용 목록 \(item.matched)")
-            lines.append("[\(k + 1)] \(Visible.reveal(r.toolName)) · \(source)")
+            let ask = item.askedDuringAuto ? item.alwaysAsk.map { " · " + String(localized: "항상 묻기 \($0)") } ?? "" : ""
+            lines.append("[\(k + 1)] \(Visible.reveal(r.toolName)) · \(source)\(ask)")
             lines.append(String(localized: "    에이전트  \(Visible.reveal(item.agent))"))
             if let cwd = r.cwd { lines.append(String(localized: "    작업 폴더  \(Visible.reveal(cwd))")) }
             let args = Visible.reveal(Visible.prettyJSON(r.toolInputJSON), limit: 700)
@@ -371,7 +379,8 @@ final class Overlays {
 
     /// 승인 패널의 내용. 창에 올리지 않고도 만들 수 있게 따로 둔다
     static func approvalView(_ items: [ApprovalQueue.Item], size: CGSize, grantable: Bool, grantMinutes: Int,
-                             autoable: Bool = false, autoMinutes: Int = 0, deferrable: Bool = false, target: AnyObject?,
+                             autoable: Bool = false, autoMinutes: Int = 0, autoExcept: Bool = false,
+                             deferrable: Bool = false, target: AnyObject?,
                              grantSelector: Selector? = nil, autoSelector: Selector? = nil,
                              deferSelector: Selector? = nil) -> (NSView, ApprovalParts) {
         let fx = NSVisualEffectView(frame: CGRect(origin: .zero, size: size))
@@ -412,8 +421,10 @@ final class Overlays {
         var y: CGFloat = 78
         var grantBox: NSButton?
         if autoable {
-            let box = HumanOnlyCheckbox(checkboxWithTitle: String(localized: "앞으로 \(durationText(minutes: autoMinutes)) 동안 모든 승인 요청을 묻지 않고 허용 (멈추면 끝남)"),
-                                        target: target, action: autoSelector)
+            let text = autoExcept
+                ? String(localized: "앞으로 \(durationText(minutes: autoMinutes)) 동안 승인 요청을 묻지 않고 허용 (항상 묻기 목록은 빼고, 멈추면 끝남)")
+                : String(localized: "앞으로 \(durationText(minutes: autoMinutes)) 동안 모든 승인 요청을 묻지 않고 허용 (멈추면 끝남)")
+            let box = HumanOnlyCheckbox(checkboxWithTitle: text, target: target, action: autoSelector)
             box.font = .systemFont(ofSize: 13, weight: .semibold)
             box.contentTintColor = .systemRed
             box.frame = CGRect(x: 22, y: y, width: size.width - 44, height: 24)
@@ -472,7 +483,9 @@ final class Overlays {
 
     static func hintText(_ s: ApprovalHintState) -> String {
         if s.autoOn {
-            return String(localized: "✓를 그리면 허용하고, 앞으로 \(durationText(minutes: s.autoMinutes)) 동안 모든 승인 요청을 묻지 않고 허용합니다. 멈추면 끝납니다.")
+            return s.autoExcept
+                ? String(localized: "✓를 그리면 허용하고, 앞으로 \(durationText(minutes: s.autoMinutes)) 동안 항상 묻기 목록 밖의 요청은 묻지 않고 허용합니다.")
+                : String(localized: "✓를 그리면 허용하고, 앞으로 \(durationText(minutes: s.autoMinutes)) 동안 모든 승인 요청을 묻지 않고 허용합니다. 멈추면 끝납니다.")
         }
         if s.count > 1 {
             return s.grantOn

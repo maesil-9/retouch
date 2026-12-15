@@ -182,6 +182,7 @@ public final class Core: NSObject {
             let deferrable = items.contains { $0.request.isPermissionRequest }
             self.overlays.showApproval(items, grantMinutes: grantable ? self.approvals.grantMinutes : 0,
                                        autoMinutes: autoable ? self.approvals.autoMinutes : 0,
+                                       autoExcept: self.config.agent.alwaysAskEnabled && !self.config.agent.alwaysAsk.isEmpty,
                                        onGrantToggle: grantable ? { [weak self] on in self?.approvals.setGrantChosen(on) } : nil,
                                        onAutoToggle: autoable ? { [weak self] on in self?.approvals.setAutoChosen(on) } : nil,
                                        onDefer: deferrable ? { [weak self] in self?.approvals.deferToAgent() } : nil)
@@ -964,12 +965,20 @@ public final class Core: NSObject {
             }
             matched = m
         }
+        // 자동 승인 중에도 사람에게 묻는 요청 (항상 묻기 목록). 자동 승인을 시작할 때 기다리던 요청에도 쓰므로 늘 따져 둔다
+        let alwaysAsk = config.agent.alwaysAskEnabled
+            ? AskList(patterns: config.agent.alwaysAsk).match(toolName: req.toolName, toolInputJSON: req.toolInputJSON, cwd: req.cwd)
+            : nil
         if let until = approvals.activeAuto() {
-            audit("approval", ["decision": "allow", "how": ApprovalQueue.How.auto(until: until).audit, "tool": req.toolName, "agent": agent,
-                               "matched": matched, "cwd": req.cwd ?? "", "input": String(req.toolInputJSON.prefix(2000))])
-            record(who, String(localized: "\(summary) · 허용 (\(ApprovalQueue.How.auto(until: until).label))"))
-            reply(ApprovalQueue.autoReply(until: until))
-            return
+            if let alwaysAsk {
+                note("자동 승인 중이지만 항상 묻기 목록에 맞아 패널에 띄움: \(alwaysAsk)")
+            } else {
+                audit("approval", ["decision": "allow", "how": ApprovalQueue.How.auto(until: until).audit, "tool": req.toolName, "agent": agent,
+                                   "matched": matched, "cwd": req.cwd ?? "", "input": String(req.toolInputJSON.prefix(2000))])
+                record(who, String(localized: "\(summary) · 허용 (\(ApprovalQueue.How.auto(until: until).label))"))
+                reply(ApprovalQueue.autoReply(until: until))
+                return
+            }
         }
         if let g = approvals.activeGrant(for: req, agentPID: parent) {
             audit("approval", ["decision": "allow", "how": "묶음 승인", "tool": req.toolName, "agent": agent, "matched": matched,
@@ -979,10 +988,12 @@ public final class Core: NSObject {
             reply(HookReply(decision: .allow, reason: String(localized: "Retouch: 사람이 \(until)까지 허용한 같은 요청")))
             return
         }
-        switch approvals.submit(req, agent: agent, agentPID: parent, matched: matched, requesterPID: peerPID, reply: reply) {
+        switch approvals.submit(req, agent: agent, agentPID: parent, matched: matched, requesterPID: peerPID, alwaysAsk: alwaysAsk, reply: reply) {
         case .queued:
-            audit("approval_requested", ["tool": req.toolName, "agent": agent,
-                                         req.isPermissionRequest ? "source" : "matched": req.isPermissionRequest ? "권한 확인" : matched])
+            var fields = ["tool": req.toolName, "agent": agent,
+                          req.isPermissionRequest ? "source" : "matched": req.isPermissionRequest ? "권한 확인" : matched]
+            if let alwaysAsk, approvals.activeAuto() != nil { fields["always_ask"] = alwaysAsk }
+            audit("approval_requested", fields)
         case .passthrough(let why):
             // 패널이 뜨지 않은 까닭을 알린다. 사람은 에이전트 창의 확인에 답하면 된다
             note("승인 요청을 원래 확인 창으로 넘김: \(why.audit)")

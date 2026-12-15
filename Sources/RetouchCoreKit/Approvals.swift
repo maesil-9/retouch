@@ -21,6 +21,10 @@ final class ApprovalQueue {
         var deadline: Date
         /// 결정을 기다리는 훅 프로세스. 사라지면(에이전트가 다른 곳에서 답을 받아 훅을 거둠) 요청을 내린다. 0이면 보지 않는다
         var requesterPID: pid_t = 0
+        /// 항상 묻기 목록에서 맞은 패턴. 자동 승인 중에도 이 요청은 사람에게 묻는다
+        var alwaysAsk: String?
+        /// 자동 승인 중이라 항상 묻기 때문에 패널에 올라왔다
+        var askedDuringAuto = false
     }
 
     static let timeout: TimeInterval = 60
@@ -157,7 +161,7 @@ final class ApprovalQueue {
 
     /// 요청을 받을지 정한다. 받으면 결정이 날 때 reply가 불린다.
     func submit(_ req: HookRequest, agent: String, agentPID: pid_t, matched: String, requesterPID: pid_t = 0,
-                reply: @escaping (HookReply) -> Void) -> Admission {
+                alwaysAsk: String? = nil, reply: @escaping (HookReply) -> Void) -> Admission {
         let now = Date()
         if now < denyCooldownUntil { return .passthrough(.cooldown) }
         approvals.removeAll { now.timeIntervalSince($0) > 60 }
@@ -169,7 +173,8 @@ final class ApprovalQueue {
         recent.append(now)
         perAgent[agentPID] = recent
         let item = Item(id: UUID().uuidString, request: req, agent: agent, agentPID: agentPID, matched: matched, received: now,
-                        reply: reply, shownAt: nil, deadline: now.addingTimeInterval(Self.timeout), requesterPID: requesterPID)
+                        reply: reply, shownAt: nil, deadline: now.addingTimeInterval(Self.timeout), requesterPID: requesterPID,
+                        alwaysAsk: alwaysAsk, askedDuringAuto: alwaysAsk != nil && activeAuto(now: now) != nil)
         if req.isPermissionRequest, req.agentKind == nil,
            let w = AnswerWatch(request: req, toolUseID: req.toolUseID ?? toolUseID(for: req, now: now), agentPID: agentPID) {
             watches[item.id] = w
@@ -242,9 +247,14 @@ final class ApprovalQueue {
         } else {
             String(localized: "Retouch: 트랙패드 ✓로 승인")
         }
-        let rest = started == nil ? [] : shown.filter { r in !ready.contains { $0.id == r.id } } + queue
+        // 자동 승인을 시작하면 기다리던 요청도 허용한다. 항상 묻기 목록에 맞는 요청은 남겨 사람에게 묻는다
+        let rest = started == nil ? [] : (shown.filter { r in !ready.contains { $0.id == r.id } } + queue).filter { $0.alwaysAsk == nil }
         decide(ready, HookReply(decision: .allow, reason: reason), how: .check(grantMinutes: grantMade, together: ready.count, autoUntil: started))
         if let started, !rest.isEmpty { decide(rest, Self.autoReply(until: started), how: .auto(until: started)) }
+        if started != nil {
+            for k in shown.indices where shown[k].alwaysAsk != nil { shown[k].askedDuringAuto = true }
+            for k in queue.indices where queue[k].alwaysAsk != nil { queue[k].askedDuringAuto = true }
+        }
         settle()
         return nil
     }

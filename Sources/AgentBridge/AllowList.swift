@@ -50,7 +50,11 @@ public struct AllowList: Sendable {
     enum Rule: Sendable {
         case bashExact(String)
         case bashPrefix(String)
+        /// 항상 묻기: 명령 어디에든 이 구절이 단어로 나오면 (연결된 명령, sudo, sh -c 안도 포함)
+        case bashMentions(String)
         case path(tools: Set<String>, inputKey: String, glob: PathGlob)
+        /// 항상 묻기: 이 도구들의 모든 호출
+        case tools(Set<String>)
         case domain(String, subdomainsOnly: Bool)
         case tool(String)
         case mcpServer(prefix: String)
@@ -59,6 +63,11 @@ public struct AllowList: Sendable {
             switch self {
             case .tool(let name):
                 return toolName == name
+            case .tools(let names):
+                return names.contains(toolName)
+            case .bashMentions(let phrase):
+                guard toolName == "Bash", let c = input?["command"] as? String else { return false }
+                return AllowList.mentions(c, phrase)
             case .mcpServer(let prefix):
                 return toolName.hasPrefix(prefix) && toolName.count > prefix.count
             case .bashExact(let cmd):
@@ -70,7 +79,9 @@ public struct AllowList: Sendable {
                 guard !AllowList.hasShellControl(c) else { return false }
                 return c == prefix || c.hasPrefix(prefix + " ") || c.hasPrefix(prefix + "\t")
             case .path(let tools, let key, let glob):
-                guard tools.contains(toolName), let p = input?[key] as? String else { return false }
+                guard tools.contains(toolName) else { return false }
+                // 노트북 편집은 notebook_path에 경로가 온다
+                guard let p = (input?[key] ?? input?["notebook_path"]) as? String else { return false }
                 return glob.matches(path: p, cwd: cwd)
             case .domain(let domain, let subOnly):
                 guard toolName == "WebFetch", let s = input?["url"] as? String,
@@ -88,6 +99,28 @@ public struct AllowList: Sendable {
         return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
     }
 
+    /// 명령에 구절이 단어로 나오는지. 공백 여러 개와 줄 이음(\ 줄바꿈)은 하나의 공백으로 본다.
+    /// 앞뒤가 공백, 셸 기호, 따옴표, 괄호, 경로 구분자(앞쪽만)면 단어로 본다. 따옴표 안의 글도 맞으므로 지나치게 맞을 수는 있다
+    static func mentions(_ command: String, _ phrase: String) -> Bool {
+        func collapse(_ s: String) -> String {
+            s.replacingOccurrences(of: "\\\n", with: " ")
+                .split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" })
+                .joined(separator: " ")
+        }
+        let c = collapse(command), p = collapse(phrase)
+        guard !p.isEmpty else { return false }
+        let left = Set(" ;&|()`'\"$<>{}/=")
+        let right = Set(" ;&|()`'\"<>}")
+        var from = c.startIndex
+        while from < c.endIndex, let r = c.range(of: p, range: from..<c.endIndex) {
+            let okLeft = r.lowerBound == c.startIndex || left.contains(c[c.index(before: r.lowerBound)])
+            let okRight = r.upperBound == c.endIndex || right.contains(c[r.upperBound])
+            if okLeft && okRight { return true }
+            from = c.index(after: r.lowerBound)
+        }
+        return false
+    }
+
     static func hasShellControl(_ s: String) -> Bool {
         if s.contains("$(") { return true }
         return s.contains { ";&|`<>\n\r".contains($0) }
@@ -100,6 +133,9 @@ public struct AllowList: Sendable {
         "node", "deno", "bun", "php", "lua", "npx", "bunx", "pnpx", "uvx", "pipx", "open", "find", "watch",
     ]
 
+    /// 항상 묻기에서 Edit(…)과 Write(…)가 맞는 도구
+    static let askWriteTools: Set<String> = ["Edit", "MultiEdit", "Write", "NotebookEdit"]
+
     static let pathTools: [String: (tools: Set<String>, key: String)] = [
         "Edit": (["Edit", "MultiEdit"], "file_path"),
         "MultiEdit": (["MultiEdit"], "file_path"),
@@ -108,14 +144,19 @@ public struct AllowList: Sendable {
         "NotebookEdit": (["NotebookEdit"], "notebook_path"),
     ]
 
-    static func parse(_ raw: String) -> Result<Rule, PatternError> {
+    /// ask가 참이면 항상 묻기 목록의 패턴으로 읽는다. 묻는 쪽이므로 넓은 패턴(Bash, Edit, ~/**)도 받고,
+    /// Bash 패턴은 앞부분이 아니라 명령 어디에든 나오면 맞는다. Edit과 Write는 파일을 바꾸는 도구 모두에 맞는다
+    static func parse(_ raw: String, ask: Bool = false) -> Result<Rule, PatternError> {
         func fail(_ m: String) -> Result<Rule, PatternError> { .failure(PatternError(message: m)) }
         let p = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if p.isEmpty { return fail(String(localized: "빈 패턴입니다")) }
         if p.unicodeScalars.contains(where: { $0.properties.generalCategory == .control || $0.properties.generalCategory == .format }) {
             return fail(String(localized: "패턴에 제어 문자나 보이지 않는 문자가 있습니다"))
         }
-        if p.allSatisfy({ $0 == "*" }) { return fail(String(localized: "모든 도구를 허용하는 패턴(*)은 쓸 수 없습니다")) }
+        if p.allSatisfy({ $0 == "*" }) {
+            return fail(ask ? String(localized: "모든 요청을 묻게 하려면 자동 승인을 끄세요")
+                            : String(localized: "모든 도구를 허용하는 패턴(*)은 쓸 수 없습니다"))
+        }
 
         let name: String
         var spec: String?
@@ -131,7 +172,7 @@ public struct AllowList: Sendable {
         guard !name.isEmpty, name.allSatisfy({ nameChars.contains($0) }) else {
             return fail(String(localized: "도구 이름이 올바르지 않습니다: \(name.isEmpty ? p : name)"))
         }
-        if name.lowercased().contains("computer") {
+        if !ask, name.lowercased().contains("computer") {
             return fail(String(localized: "컴퓨터 유즈 도구(\(name))는 제스처 승인 목록에 넣을 수 없습니다"))
         }
 
@@ -164,6 +205,15 @@ public struct AllowList: Sendable {
 
         if name.contains("*") { return fail(String(localized: "도구 이름에 *를 쓸 수 없습니다: \(name)")) }
 
+        if ask, name == "Bash" {
+            guard let rawSpec = spec else { return .success(.tool("Bash")) }
+            var s = rawSpec.trimmingCharacters(in: .whitespaces)
+            if s.hasSuffix(":*") { s = String(s.dropLast(2)).trimmingCharacters(in: .whitespaces) }
+            guard !s.isEmpty, !s.allSatisfy({ $0 == "*" || $0 == ":" }) else { return .success(.tool("Bash")) }
+            guard !s.contains("*") else { return fail(String(localized: "Bash 패턴에서 *는 끝의 :*로만 쓸 수 있습니다: \(p)")) }
+            return .success(.bashMentions(s))
+        }
+
         if name == "Bash" {
             let whole = String(localized: "Bash 전체를 허용할 수는 없습니다. Bash(npm test:*)처럼 명령을 적으세요")
             guard let rawSpec = spec else { return fail(whole) }
@@ -187,6 +237,16 @@ public struct AllowList: Sendable {
             return .success(.bashExact(s))
         }
 
+        if ask, let pt = pathTools[name] {
+            // 묻는 쪽에서는 Edit과 Write를 '파일 바꾸기'로 본다
+            let tools = name == "Read" ? pt.tools : askWriteTools
+            guard let s = spec?.trimmingCharacters(in: .whitespaces), !s.isEmpty, s != "**" else { return .success(.tools(tools)) }
+            switch PathGlob.parse(s, broad: true) {
+            case .success(let g): return .success(.path(tools: tools, inputKey: pt.key, glob: g))
+            case .failure(let e): return fail("\(name)(\(s)): \(e.message)")
+            }
+        }
+
         if let pt = pathTools[name] {
             guard let s = spec?.trimmingCharacters(in: .whitespaces), !s.isEmpty else {
                 return fail(String(localized: "\(name) 전체를 허용할 수는 없습니다. \(name)(src/**)처럼 경로를 적으세요"))
@@ -197,6 +257,7 @@ public struct AllowList: Sendable {
             }
         }
 
+        if ask, name == "WebFetch", spec == nil { return .success(.tool(name)) }
         if name == "WebFetch" {
             let usage = String(localized: "WebFetch(domain:example.com) 꼴로 도메인을 적으세요")
             guard let s = spec?.trimmingCharacters(in: .whitespaces), s.hasPrefix("domain:") else { return fail(usage) }
@@ -217,6 +278,43 @@ public struct AllowList: Sendable {
     }
 }
 
+/// 자동 승인 중에도 승인 패널에 띄워 사람에게 묻는 도구 호출 목록. 허용 목록과 같은 꼴을 쓰되, 묻는 쪽이므로 넓게 맞춘다.
+///
+/// - `Bash(git push:*)`와 `Bash(git push)`: 명령 어디에든 `git push`가 단어로 나오면 (`cd x && git push`, `sudo git push`,
+///   `sh -c 'git push'`도). `Bash`만 적으면 모든 Bash 호출.
+/// - `Edit(…)`과 `Write(…)`: 파일을 바꾸는 도구(Edit, MultiEdit, Write, NotebookEdit) 모두. `Read(…)`는 읽기만.
+///   경로 규칙은 허용 목록과 같고, `~/**`처럼 넓은 경로도 받는다.
+/// - 나머지(WebFetch, MCP 도구)는 허용 목록과 같다. 컴퓨터 유즈 도구도 적을 수 있다.
+///
+/// 명령을 다르게 적으면(옵션 순서를 바꾸거나 따옴표로 쪼개면) 놓칠 수 있다. 막는 장치가 아니라 자동 승인을 거르는 체다.
+public struct AskList: Sendable {
+    public let patterns: [String]
+    private let rules: [(source: String, rule: AllowList.Rule)]
+
+    public init(patterns: [String]) {
+        self.patterns = patterns
+        var r: [(String, AllowList.Rule)] = []
+        for p in patterns {
+            if case .success(let rule) = AllowList.parse(p, ask: true) { r.append((p, rule)) }
+        }
+        self.rules = r
+    }
+
+    /// 맞는 첫 패턴(받은 그대로의 문자열). 없으면 nil
+    public func match(toolName: String, toolInputJSON: String, cwd: String?) -> String? {
+        let input = AllowList.decodeInput(toolInputJSON)
+        return rules.first { $0.rule.matches(toolName: toolName, input: input, cwd: cwd) }?.source
+    }
+
+    /// 쓸 수 없는 패턴이면 사람이 읽을 오류, 괜찮으면 nil
+    public static func validate(_ pattern: String) -> String? {
+        switch AllowList.parse(pattern, ask: true) {
+        case .success: nil
+        case .failure(let e): e.message
+        }
+    }
+}
+
 /// 파일 경로 glob. 앞부분(cwd, 홈, 루트)은 글자 그대로, 패턴 부분은 마디 단위로 맞춘다
 struct PathGlob: Sendable, Equatable {
     enum Anchor: Sendable, Equatable { case root, home, cwd }
@@ -229,7 +327,8 @@ struct PathGlob: Sendable, Equatable {
     let anchor: Anchor
     let segments: [Segment]
 
-    static func parse(_ s: String) -> Result<PathGlob, AllowList.PatternError> {
+    /// broad가 참이면 홈 전체나 디스크 전체(~/**, /**)도 받는다 (항상 묻기)
+    static func parse(_ s: String, broad: Bool = false) -> Result<PathGlob, AllowList.PatternError> {
         func fail(_ m: String) -> Result<PathGlob, AllowList.PatternError> { .failure(.init(message: m)) }
         var anchor = Anchor.cwd
         var rest = Substring(s)
@@ -257,7 +356,7 @@ struct PathGlob: Sendable, Equatable {
             }
         }
         if segs.isEmpty { return fail(String(localized: "경로가 비어 있습니다")) }
-        if anchor != .cwd {
+        if anchor != .cwd, !broad {
             guard case .literal = segs[0] else {
                 return fail(anchor == .home ? String(localized: "홈 폴더 전체는 허용할 수 없습니다. 첫 폴더를 적으세요")
                     : String(localized: "디스크 전체는 허용할 수 없습니다. 첫 폴더를 적으세요"))

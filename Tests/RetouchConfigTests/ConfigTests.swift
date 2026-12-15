@@ -35,6 +35,23 @@ struct ConfigDecodeTests {
         #expect(AgentSettings.autoApproveChoices.max() == 1440)
     }
 
+    @Test("항상 묻기는 기본으로 켜져 있고 목록이 차 있으며, 끄거나 줄이려면 ✓ 확인이 필요하다")
+    func alwaysAskDefaultsAndNeedsConfirmation() throws {
+        let c = try RetouchConfiguration.decode(Data(#"{"agent":{"autoApproveMinutes":60}}"#.utf8))
+        #expect(c.agent.alwaysAskEnabled && c.agent.alwaysAsk == AgentSettings.defaultAlwaysAsk)
+        #expect(c.agent.alwaysAsk.contains("Bash(git push:*)"))
+        var changed = c
+        changed.agent.alwaysAskEnabled = false
+        #expect(!changed.safetyChanges(from: c.safetySnapshot).isEmpty)
+        changed = c
+        changed.agent.alwaysAsk = []
+        #expect(!changed.safetyChanges(from: c.safetySnapshot).isEmpty)
+        #expect(changed.applyingConfirmed(c.safetySnapshot).agent.alwaysAsk == AgentSettings.defaultAlwaysAsk)
+        // 사람이 비운 목록은 비운 채로 남는다
+        let empty = try RetouchConfiguration.decode(Data(#"{"agent":{"alwaysAsk":[]}}"#.utf8))
+        #expect(empty.agent.alwaysAsk.isEmpty)
+    }
+
     @Test("✓ 기준은 일반 기준을 따라 올라가지만 0.82, 첫 팔이 짧은 ✓는 0.88 밑으로 내려가지 않는다")
     func checkThresholdsFollowMinScore() {
         var d = DrawingSettings()
