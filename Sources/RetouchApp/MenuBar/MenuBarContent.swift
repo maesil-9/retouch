@@ -14,13 +14,14 @@ struct MenuBarLabel: View {
             .accessibilityLabel(accessibilityText)
     }
 
-    private enum Look { case normal, hollow, frozen, problem, waiting }
+    private enum Look { case normal, hollow, frozen, problem, waiting, autoApprove }
 
     private var look: Look {
         if state.isFrozen { return .frozen }
         guard state.didFirstPoll else { return .normal }
         guard let s = state.status else { return .problem }
         if !s.axTrusted || !s.eventTapActive || s.devices.contains(where: { !$0.alive }) { return .problem }
+        if s.autoApproveUntil != nil { return .autoApprove }
         if s.waiting?.isEmpty == false { return .waiting }
         if !s.enabled || state.pausedUntil != nil { return .hollow }
         return .normal
@@ -33,6 +34,7 @@ struct MenuBarLabel: View {
         case .frozen: String(localized: "Retouch 에이전트 멈춤")
         case .problem: String(localized: "Retouch 확인 필요")
         case .waiting: String(localized: "Retouch 에이전트가 기다림")
+        case .autoApprove: String(localized: "Retouch 자동 승인 중")
         }
     }
 
@@ -44,9 +46,10 @@ struct MenuBarLabel: View {
         case .frozen: name = "hand.raised.fill"
         case .problem: name = "exclamationmark.triangle"
         case .waiting: name = "ellipsis.bubble.fill"
+        case .autoApprove: name = "checkmark.shield.fill"
         }
         let base = NSImage(systemSymbolName: name, accessibilityDescription: accessibilityText) ?? NSImage()
-        if look == .frozen || look == .waiting {
+        if look == .frozen || look == .waiting || look == .autoApprove {
             let conf = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
                 .applying(NSImage.SymbolConfiguration(paletteColors: [look == .frozen ? .systemRed : .systemOrange]))
             let img = base.withSymbolConfiguration(conf) ?? base
@@ -164,8 +167,16 @@ struct MenuBarContent: View {
                 }
             }
 
+            if let until = state.status?.autoApproveUntil {
+                Text("자동 승인 중 (\(Fmt.time(until))까지)")
+                Button("자동 승인 끝내기") { state.stopAutoApprove() }
+            }
             if let p = state.status?.pendingApproval {
-                Text("승인 대기: \(p.tool) · \(p.agent)")
+                if let n = p.count, n > 1 {
+                    Text("승인 대기 \(n)개: \(p.tool) · \(p.agent) 외")
+                } else {
+                    Text("승인 대기: \(p.tool) · \(p.agent)")
+                }
                 Text("✓ 허용, X 거부 · \(Fmt.relative(p.expires)) 만료")
             }
             ForEach(state.status?.waiting ?? []) { w in

@@ -199,7 +199,11 @@ func runStatus(_ args: [String]) -> Int32 {
             let clients = s.mcpClients.joined(separator: ", ")
             lines.append(String(localized: "MCP: \(mcp), 연결: \(clients)"))
         }
-        if let a = s.pendingApproval { lines.append(String(localized: "승인 대기: \(a.tool) (\(a.agent)), \(iso(a.expires))까지")) }
+        if let until = s.autoApproveUntil { lines.append(String(localized: "자동 승인 중: \(iso(until))까지 모든 승인 요청을 허용")) }
+        if let a = s.pendingApproval {
+            if let n = a.count, n > 1 { lines.append(String(localized: "승인 대기 \(n)개: 첫 요청 \(a.tool) (\(a.agent))")) }
+            else { lines.append(String(localized: "승인 대기: \(a.tool) (\(a.agent)), \(iso(a.expires))까지")) }
+        }
         for g in s.grants ?? [] { lines.append(String(localized: "묶음 승인: \(g.what) (\(g.agent)), \(iso(g.until))까지")) }
         for w in s.waiting ?? [] {
             let since = iso(w.since)

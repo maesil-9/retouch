@@ -172,8 +172,10 @@ public struct ApprovalSummary: Codable, Sendable {
     public var tool: String
     public var agent: String
     public var expires: Date
-    public init(id: String, tool: String, agent: String, expires: Date) {
-        self.id = id; self.tool = tool; self.agent = agent; self.expires = expires
+    /// 기다리는 요청 수 (보이는 것 포함). 예전 코어의 답에는 없다
+    public var count: Int?
+    public init(id: String, tool: String, agent: String, expires: Date, count: Int? = nil) {
+        self.id = id; self.tool = tool; self.agent = agent; self.expires = expires; self.count = count
     }
 }
 
@@ -205,13 +207,16 @@ public struct CoreStatus: Codable, Sendable {
     public var grants: [GrantSummary]?
     /// 채널 알림을 받으려고 기다리는 MCP 클라이언트
     public var channelListeners: [String]?
+    /// 사람이 켠 자동 승인이 끝나는 때 (1.0.7에서 더했다)
+    public var autoApproveUntil: Date?
 
     public init(version: String, pid: Int32, axTrusted: Bool, eventTapActive: Bool, enabled: Bool, pausedUntil: Date?,
                 control: ControlState, freeze: FreezeState, devices: [DeviceStatus], recent: RecentGesture?, hookSeen: Date?,
                 mcpClients: [String], pendingApproval: ApprovalSummary?, pendingSafetyChanges: [String], configError: String?,
                 secureInput: Bool, recording: String?, waiting: [WaitingAgent]? = nil, activity: [ActivityItem]? = nil,
-                grants: [GrantSummary]? = nil, channelListeners: [String]? = nil) {
+                grants: [GrantSummary]? = nil, channelListeners: [String]? = nil, autoApproveUntil: Date? = nil) {
         self.waiting = waiting; self.activity = activity; self.grants = grants; self.channelListeners = channelListeners
+        self.autoApproveUntil = autoApproveUntil
         self.version = version; self.pid = pid; self.axTrusted = axTrusted; self.eventTapActive = eventTapActive
         self.enabled = enabled; self.pausedUntil = pausedUntil; self.control = control; self.freeze = freeze
         self.devices = devices; self.recent = recent; self.hookSeen = hookSeen; self.mcpClients = mcpClients
@@ -352,6 +357,8 @@ public enum IPCRequest: Codable, Sendable {
     case mcpWaitEvent(parentPID: Int32)
     /// Retouch를 끈다. 메뉴 막대 앱만 보낼 수 있고, 에이전트 안전 기능이 켜져 있으면 ✓로 확인한다
     case quit
+    /// 사람이 켠 자동 승인을 끝낸다 (누구나 끝낼 수 있다. 켜는 것은 승인 패널의 ✓로만)
+    case stopAutoApprove
     /// 문자 학습을 시작한다. 그동안 트랙패드로 그린 획은 실행하지 않고 내 글씨 후보로 모은다 (설정 앱만)
     case trainingBegin(id: String)
     /// 학습 상태. 학습 창이 열려 있는 동안 계속 묻는다 (묻지 않으면 코어가 학습을 끝낸다)

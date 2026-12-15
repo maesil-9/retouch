@@ -170,16 +170,27 @@ public final class Core: NSObject {
         }
         startGateIfTrusted()
 
-        approvals.onShow = { [weak self] item in
+        approvals.onShow = { [weak self] _ in
             guard let self else { return }
-            // 묶음 승인 상자는 합성 클릭을 버리는 이벤트 탭이 돌 때만 둔다
-            // 어느 에이전트인지 모르면 상자를 두지 않는다
-            let grantable = self.config.agent.approvalGrantMinutes > 0 && self.gate.isRunning && !self.options.dryRun && item.agentPID > 0
-            self.overlays.showApproval(item, grantMinutes: grantable ? self.approvals.grantMinutes : 0,
-                                       grantWhat: ApprovalQueue.grantKey(item.request).what,
+            let items = self.approvals.shown
+            // 상자는 합성 클릭을 버리는 이벤트 탭이 돌 때만 둔다
+            let clickable = self.gate.isRunning && !self.options.dryRun
+            // 어느 에이전트인지 모르면 같은 요청 묶음 승인 상자를 두지 않는다
+            let grantable = clickable && self.approvals.grantMinutes > 0 && items.contains { $0.agentPID > 0 }
+            // 이미 자동 승인 중이면 (멈춤 직후 등) 다시 묻지 않는다
+            let autoable = clickable && self.approvals.autoMinutes > 0 && self.approvals.activeAuto() == nil
+            let deferrable = items.contains { $0.request.isPermissionRequest }
+            self.overlays.showApproval(items, grantMinutes: grantable ? self.approvals.grantMinutes : 0,
+                                       autoMinutes: autoable ? self.approvals.autoMinutes : 0,
                                        onGrantToggle: grantable ? { [weak self] on in self?.approvals.setGrantChosen(on) } : nil,
-                                       onDefer: item.request.isPermissionRequest ? { [weak self] in self?.approvals.deferToAgent() } : nil)
+                                       onAutoToggle: autoable ? { [weak self] on in self?.approvals.setAutoChosen(on) } : nil,
+                                       onDefer: deferrable ? { [weak self] in self?.approvals.deferToAgent() } : nil)
             self.host.setContext { $0.approvalVisible = true }
+            self.haptic()
+        }
+        approvals.onChange = { [weak self] in
+            guard let self else { return }
+            self.overlays.updateApproval(self.approvals.shown)
             self.haptic()
         }
         approvals.onHide = { [weak self] in
@@ -251,6 +262,12 @@ public final class Core: NSObject {
         gate.holdWindow = p.gateHold
         gate.pressWindow = p.pressHold
         approvals.grantMinutes = max(0, min(cfg.agent.approvalGrantMinutes, 120))
+        approvals.batch = cfg.agent.approveAllPending
+        let wasAuto = approvals.activeAuto()
+        approvals.limitAuto(minutes: cfg.agent.autoApproveMinutes)
+        if let was = wasAuto, approvals.activeAuto() != was {
+            autoApproveEnded(why: approvals.activeAuto() == nil ? "설정에서 끔" : "설정에서 시간을 줄임")
+        }
         gate.setHumanFirst(cfg.agent.safetyEnabled && cfg.agent.humanFirst == .freeze)
         if let k = KeyCombo(cfg.agent.freezeShortcut), cfg.agent.safetyEnabled {
             gate.setFreezeHotkey(keyCode: k.keyCode, flags: KeySender.flags(k.modifiers))
@@ -450,10 +467,18 @@ public final class Core: NSObject {
         switch g {
         case GestureIDs.check:
             if approvals.visible {
+                let pending = approvals.summary?.count ?? 1
+                let autoBefore = approvals.activeAuto()
                 if let why = approvals.approve(strokeBegan: strokeBegan, occluded: overlays.approvalOccluded()) {
                     overlays.showHUD(why)
+                } else if let until = approvals.activeAuto(), until != autoBefore {
+                    audit("auto_approve_start", ["until": ISO8601DateFormatter().string(from: until),
+                                                 "minutes": "\(approvals.autoMinutes)", "how": "트랙패드 ✓"])
+                    note("자동 승인 시작: \(Overlays.untilText(until))까지")
+                    overlays.showHUD(String(localized: "승인. \(Overlays.untilText(until))까지 자동 승인"))
                 } else {
-                    overlays.showHUD(String(localized: "승인"))
+                    let n = pending - (approvals.summary?.count ?? 0)
+                    overlays.showHUD(n > 1 ? String(localized: "\(n)개 승인") : String(localized: "승인"))
                 }
             } else if freezeState.frozen {
                 resume(how: "트랙패드 ✓", shown: String(localized: "트랙패드 ✓"))
@@ -506,6 +531,10 @@ public final class Core: NSObject {
         gate.setFrozen(true)
         approvals.denyAll(reason: String(localized: "Retouch: 사람이 멈춤"))
         approvals.clearGrants()
+        if approvals.activeAuto() != nil {
+            approvals.stopAuto()
+            autoApproveEnded(why: "멈춤")
+        }
         let targets = config.agent.stopProcesses ? processes.stopTargets(extra: []) : []
         // 세우기 전에 먼저 적어 둔다. 세운 직후 코어가 죽어도 깨울 목록이 남게
         freezeState = FreezeState(frozen: true, since: Date(), reason: reason, stoppedPIDs: targets)
@@ -884,6 +913,20 @@ public final class Core: NSObject {
         mover = nil
     }
 
+    // MARK: 자동 승인
+
+    /// 사람이 메뉴나 설정에서 자동 승인을 끝냈다 (누구나 끝낼 수 있다)
+    func stopAutoApprove(by who: String) {
+        guard approvals.stopAuto() else { return }
+        autoApproveEnded(why: who)
+    }
+
+    private func autoApproveEnded(why: String) {
+        audit("auto_approve_end", ["why": why])
+        note("자동 승인 끝: \(why)")
+        overlays.showHUD(String(localized: "자동 승인을 끝냈습니다"))
+    }
+
     // MARK: 훅과 MCP (XPCServer가 부른다)
 
     func hook(_ req: HookRequest, peerPID: pid_t, reply: @escaping (HookReply) -> Void) {
@@ -920,6 +963,13 @@ public final class Core: NSObject {
                 return
             }
             matched = m
+        }
+        if let until = approvals.activeAuto() {
+            audit("approval", ["decision": "allow", "how": ApprovalQueue.How.auto(until: until).audit, "tool": req.toolName, "agent": agent,
+                               "matched": matched, "cwd": req.cwd ?? "", "input": String(req.toolInputJSON.prefix(2000))])
+            record(who, String(localized: "\(summary) · 허용 (\(ApprovalQueue.How.auto(until: until).label))"))
+            reply(ApprovalQueue.autoReply(until: until))
+            return
         }
         if let g = approvals.activeGrant(for: req, agentPID: parent) {
             audit("approval", ["decision": "allow", "how": "묶음 승인", "tool": req.toolName, "agent": agent, "matched": matched,
@@ -1005,7 +1055,7 @@ public final class Core: NSObject {
                           pendingApproval: approvals.summary, pendingSafetyChanges: pendingSafety, configError: store.lastError,
                           secureInput: secureInput, recording: host.isRecording ? String(localized: "녹화 중") : nil,
                           waiting: waitingAgents.values.sorted { $0.since < $1.since }, activity: Array(activity.suffix(20)),
-                          grants: grants, channelListeners: listeners)
+                          grants: grants, channelListeners: listeners, autoApproveUntil: approvals.activeAuto())
     }
 
     func visualizer() -> VisualizerSnapshot { host.visualizer(devices: hub.devices) }
@@ -1151,6 +1201,7 @@ public final class Core: NSObject {
         }
         if !axTrusted && AXIsProcessTrusted() { axTrusted = true }
         pruneWaiting()
+        if approvals.autoUntil != nil && approvals.activeAuto() == nil { autoApproveEnded(why: "시간이 다 됨") }
         tick += 1
         // 시스템의 '탭하여 클릭하기'가 바뀌었을 수 있다
         if tick % 5 == 0 { refreshEngineContext() }

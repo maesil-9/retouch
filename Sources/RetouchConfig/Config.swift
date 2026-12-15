@@ -111,11 +111,19 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     public var watchOverlay = true
     /// 승인 패널에서 '같은 요청은 다시 묻지 않기'를 고르면 이 시간(분) 동안 같은 요청을 ✓ 없이 허용한다. 0이면 이 선택지를 숨긴다
     public var approvalGrantMinutes = 10
+    /// 승인 요청이 여럿 쌓이면 한 패널에 모두 띄우고 ✓ 한 번으로 모두 허용, X 한 번으로 모두 거부한다
+    public var approveAllPending = false
+    /// 승인 패널에서 '자동 승인'을 고르고 ✓하면 이 시간(분, 최대 24시간) 동안 모든 승인 요청을 ✓ 없이 허용한다. 0이면 이 선택지를 숨긴다
+    public var autoApproveMinutes = 0
     public init() {}
+
+    /// 승인 패널의 자동 승인 시간으로 고를 수 있는 값 (분)
+    public static let autoApproveChoices = [0, 15, 30, 60, 120, 240, 480, 720, 1440]
 
     enum CodingKeys: String, CodingKey {
         case safetyEnabled, freezeOnPalm, freezeShortcut, humanFirst, notAgents, knownAgents, gestureApproval, approvePermissionRequests,
-             contextClipboardFallback, logDays, stopProcesses, touchIDResume, askApp, watchOverlay, approvalGrantMinutes
+             contextClipboardFallback, logDays, stopProcesses, touchIDResume, askApp, watchOverlay, approvalGrantMinutes,
+             approveAllPending, autoApproveMinutes
     }
 
     /// 빠진 열쇠는 기본값으로 둔다. 확인된 안전 설정 파일은 예전 버전이 쓴 것일 수 있다
@@ -137,6 +145,8 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         askApp = try c.decodeIfPresent(String.self, forKey: .askApp) ?? d.askApp
         watchOverlay = try c.decodeIfPresent(Bool.self, forKey: .watchOverlay) ?? d.watchOverlay
         approvalGrantMinutes = try c.decodeIfPresent(Int.self, forKey: .approvalGrantMinutes) ?? d.approvalGrantMinutes
+        approveAllPending = try c.decodeIfPresent(Bool.self, forKey: .approveAllPending) ?? d.approveAllPending
+        autoApproveMinutes = try c.decodeIfPresent(Int.self, forKey: .autoApproveMinutes) ?? d.autoApproveMinutes
     }
 }
 

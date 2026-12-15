@@ -83,6 +83,10 @@ extension Core {
             }
             respond(training(req))
         case .handwriting: respond(.handwriting(handwritingEntries()))
+        case .stopAutoApprove:
+            let who = AgentProcesses.path(of: peerPID).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "pid \(peerPID)"
+            stopAutoApprove(by: who == "RetouchApp" ? "메뉴" : who)
+            respond(.ok)
         }
     }
 

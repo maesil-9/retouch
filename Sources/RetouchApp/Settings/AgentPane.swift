@@ -145,9 +145,20 @@ private struct AgentStatusSection: View {
     }
 
     @ViewBuilder private var liveRows: some View {
+        if let until = state.status?.autoApproveUntil {
+            LiveRow(symbol: "checkmark.shield.fill", color: .orange, trailing: String(localized: "\(Fmt.time(until))까지")) {
+                Text("자동 승인 중: 모든 승인 요청을 묻지 않고 허용합니다")
+                Button("자동 승인 끝내기") { state.stopAutoApprove() }
+                    .controlSize(.small)
+            }
+        }
         if let p = state.status?.pendingApproval {
             LiveRow(symbol: "checkmark.seal.fill", color: .orange, trailing: Fmt.relative(p.expires)) {
-                Text("승인 대기: \(p.tool) · \(p.agent)")
+                if let n = p.count, n > 1 {
+                    Text("승인 대기 \(n)개: \(p.tool) · \(p.agent) 외")
+                } else {
+                    Text("승인 대기: \(p.tool) · \(p.agent)")
+                }
                 Text("트랙패드에 ✓를 그리면 허용, X는 거부").font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -536,8 +547,21 @@ private struct AgentApprovalSection: View {
             } label: {
                 TitleCaption("같은 요청 묶음 승인", "승인 패널에서 고르면 이 시간 동안 다시 묻지 않습니다")
             }
+            Toggle(isOn: $state.config.agent.approveAllPending) {
+                TitleCaption("쌓인 요청 한꺼번에 승인", "기다리는 요청을 한 패널에 모두 띄우고, ✓ 한 번으로 모두 허용, X 한 번으로 모두 거부합니다")
+            }
+            Picker(selection: $state.config.agent.autoApproveMinutes) {
+                ForEach(AgentSettings.autoApproveChoices, id: \.self) { m in
+                    Text(m == 0 ? String(localized: "끔") : Fmt.duration(minutes: m)).tag(m)
+                }
+            } label: {
+                TitleCaption("자동 승인", "승인 패널에서 고르고 ✓하면 이 시간 동안 모든 승인 요청을 묻지 않고 허용합니다. 멈추면 끝납니다")
+            }
+            if state.config.agent.autoApproveMinutes > 0 {
+                Callout(.warning, text: "자동 승인 중에는 에이전트가 권한을 묻는 명령과 파일 편집을 사람이 보지 않고 허용합니다. 필요한 만큼만 짧게 켜세요.")
+            }
         } header: {
-            InfoHeader("트랙패드로 승인", info: "에이전트의 권한 확인: Claude Code가 사람에게 권한을 물을 때(허용 규칙에 없는 명령, 파일 편집 등) 그 요청을 화면 가운데 승인 패널에도 띄웁니다. 트랙패드 ✓로 허용하고 X로 거부합니다. Claude Code 창에서 답해도 되고, 그러면 패널은 다음 도구 호출 때 내려갑니다. '에이전트 창에서 답하기'를 누르거나 60초가 지나면 패널만 내립니다. Claude Code에서 이미 허용한 호출에는 뜨지 않습니다. 이 기능을 쓰려면 Claude Code 연결이 최신이어야 합니다.\n\n허용 목록: 목록에 맞는 도구 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜹니다. 트랙패드 ✓로 허용하고, X나 60초 경과로 거부합니다. 목록에 없는 호출은 에이전트의 원래 흐름을 따릅니다.\n\n패턴은 도구 이름과 인자로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. 결제나 삭제 같은 위험은 Retouch가 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구를 통째로 넣을 수는 없습니다.\n\n묶음 승인: 승인 패널에서 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 정한 시간 동안 같은 에이전트의 같은 요청(같은 명령, 같은 파일)은 ✓ 없이 허용합니다. 멈추면 모두 거둡니다.\n\n이 구역을 바꾸면 트랙패드 ✓로 확인해야 적용됩니다.")
+            InfoHeader("트랙패드로 승인", info: "에이전트의 권한 확인: Claude Code가 사람에게 권한을 물을 때(허용 규칙에 없는 명령, 파일 편집 등) 그 요청을 화면 가운데 승인 패널에도 띄웁니다. 트랙패드 ✓로 허용하고 X로 거부합니다. Claude Code 창에서 답해도 되고, 그러면 패널은 다음 도구 호출 때 내려갑니다. '에이전트 창에서 답하기'를 누르거나 60초가 지나면 패널만 내립니다. Claude Code에서 이미 허용한 호출에는 뜨지 않습니다. 이 기능을 쓰려면 Claude Code 연결이 최신이어야 합니다.\n\n허용 목록: 목록에 맞는 도구 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜹니다. 트랙패드 ✓로 허용하고, X나 60초 경과로 거부합니다. 목록에 없는 호출은 에이전트의 원래 흐름을 따릅니다.\n\n패턴은 도구 이름과 인자로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. 결제나 삭제 같은 위험은 Retouch가 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구를 통째로 넣을 수는 없습니다.\n\n묶음 승인: 승인 패널에서 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 정한 시간 동안 같은 에이전트의 같은 요청(같은 명령, 같은 파일)은 ✓ 없이 허용합니다. 멈추면 모두 거둡니다.\n\n쌓인 요청 한꺼번에 승인: 요청이 여럿 기다리면 한 패널에 모두 띄웁니다. ✓는 그리기 시작 1초 전부터 패널에 보이던 요청만 허용하고, 그 뒤에 들어온 요청은 패널에 남습니다.\n\n자동 승인: 승인 패널의 '자동 승인' 상자를 사람이 직접 누르고 ✓를 그리면, 정한 시간(최대 24시간) 동안 모든 에이전트의 승인 요청을 묻지 않고 허용합니다. 그때 기다리던 요청도 함께 허용합니다. 메뉴 막대 아이콘이 바뀌고, 멈추거나 메뉴에서 '자동 승인 끝내기'를 누르거나 Retouch를 다시 켜면 끝납니다. 허용한 요청은 모두 감사 기록에 남습니다.\n\n이 구역을 바꾸면 트랙패드 ✓로 확인해야 적용됩니다.")
         }
     }
 }

@@ -158,6 +158,13 @@ final class AppState {
     var isFrozen: Bool { status?.freeze.frozen ?? FreezeFile.isFrozen }
 
     /// 멈추기는 언제나 안전하므로 코어가 없어도 시도한다
+    /// 자동 승인을 끝낸다 (켜는 것은 승인 패널의 ✓로만)
+    func stopAutoApprove() {
+        Task {
+            if await send(.stopAutoApprove) == nil { show(notice: String(localized: "코어에 연결할 수 없습니다")) }
+        }
+    }
+
     func freezeAgents() {
         Task {
             if await send(.freeze(reason: "메뉴에서 멈춤")) != nil { return }

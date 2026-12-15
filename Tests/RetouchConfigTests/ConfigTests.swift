@@ -21,6 +21,20 @@ struct ConfigDecodeTests {
         #expect(c.drawing.minMargin == DrawingSettings().minMargin)
     }
 
+    @Test("승인 묶음과 자동 승인은 기본으로 꺼져 있고, 바꾸면 ✓ 확인이 필요한 안전 설정이다")
+    func approvalShortcutsAreSafetySettings() throws {
+        let c = try RetouchConfiguration.decode(Data(#"{"agent":{"approvalGrantMinutes":5}}"#.utf8))
+        #expect(!c.agent.approveAllPending && c.agent.autoApproveMinutes == 0)
+        var changed = c
+        changed.agent.autoApproveMinutes = 1440
+        #expect(!changed.safetyChanges(from: c.safetySnapshot).isEmpty)
+        #expect(changed.applyingConfirmed(c.safetySnapshot).agent.autoApproveMinutes == 0)
+        changed = c
+        changed.agent.approveAllPending = true
+        #expect(!changed.safetyChanges(from: c.safetySnapshot).isEmpty)
+        #expect(AgentSettings.autoApproveChoices.max() == 1440)
+    }
+
     @Test("✓ 기준은 일반 기준을 따라 올라가지만 0.82, 첫 팔이 짧은 ✓는 0.88 밑으로 내려가지 않는다")
     func checkThresholdsFollowMinScore() {
         var d = DrawingSettings()

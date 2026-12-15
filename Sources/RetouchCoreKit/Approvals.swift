@@ -3,9 +3,10 @@ import Foundation
 import RetouchIPC
 import TouchKit
 
-/// 훅이 보낸 승인 요청. 한 번에 하나씩 화면 가운데 패널에 띄운다.
-/// ✓는 그리기 시작 1초 전부터 보이던 그 요청에만 적용된다.
+/// 훅이 보낸 승인 요청. 화면 가운데 패널에 띄운다. 평소에는 한 번에 하나, '쌓인 요청 한꺼번에 승인'을 켜면 기다리는 요청을 모두 띄운다.
+/// ✓는 그리기 시작 1초 전부터 보이던 요청에만 적용된다. 그 뒤에 들어온 요청은 패널에 남는다.
 /// 60초가 지나면 허용 목록의 요청은 거부하고, 에이전트의 권한 요청은 패널만 내린다 (에이전트의 확인 창은 함께 떠 있다).
+/// 사람이 패널에서 '자동 승인'을 고르고 ✓하면 정한 시간 동안 들어오는 요청을 ✓ 없이 허용한다. 멈추면 끝난다.
 final class ApprovalQueue {
     struct Item {
         let id: String
@@ -15,6 +16,7 @@ final class ApprovalQueue {
         let matched: String
         let received: Date
         let reply: (HookReply) -> Void
+        /// 패널에 보이기 시작한 때 (MonoClock)
         var shownAt: Double?
         var deadline: Date
         /// 결정을 기다리는 훅 프로세스. 사라지면(에이전트가 다른 곳에서 답을 받아 훅을 거둠) 요청을 내린다. 0이면 보지 않는다
@@ -25,10 +27,18 @@ final class ApprovalQueue {
     static let showBeforeStroke: Double = 1.0
     /// 이보다 오래 떠 있던 권한 요청만 '에이전트 창에서 답했다'고 본다. 나란히 도는 도구 호출의 훅은 거의 같은 때 온다
     static let answeredElsewhereAfter: TimeInterval = 1
+    /// 받아 두는 요청 수 (보이는 것 포함). 한꺼번에 승인할 때는 더 받는다
+    static let capacity = 5
+    static let batchCapacity = 10
+    /// 자동 승인의 최대 시간 (분)
+    static let maxAutoMinutes = 24 * 60
 
     /// 어떻게 정해졌는지. 감사 기록에는 audit을, 활동 목록에는 label을 쓴다
     enum How: Equatable {
-        case check(grantMinutes: Int?)
+        /// 사람이 ✓했다. together는 한꺼번에 허용한 수, autoUntil은 이 ✓로 시작한 자동 승인의 끝
+        case check(grantMinutes: Int?, together: Int = 1, autoUntil: Date? = nil)
+        /// 사람이 시작한 자동 승인 시간 안에 들어왔다
+        case auto(until: Date)
         case cross
         case frozen
         case timedOut
@@ -39,25 +49,35 @@ final class ApprovalQueue {
 
         var audit: String {
             switch self {
-            case .check(nil): "✓"
-            case .check(let m?): "✓ (\(m)분 허용)"
-            case .cross: "✗"
-            case .frozen: "멈춤"
-            case .timedOut: "시간 초과"
-            case .deferred: "에이전트 창으로 넘김"
-            case .withdrawn: "에이전트가 거둠"
+            case .check(let m, let n, let auto):
+                var parts: [String] = []
+                if n > 1 { parts.append("\(n)개 한꺼번에") }
+                if let m { parts.append("\(m)분 허용") }
+                if let auto { parts.append("\(Overlays.untilText(auto))까지 자동 승인 시작") }
+                return parts.isEmpty ? "✓" : "✓ (\(parts.joined(separator: ", ")))"
+            case .auto(let until): return "자동 승인 (\(Overlays.untilText(until))까지)"
+            case .cross: return "✗"
+            case .frozen: return "멈춤"
+            case .timedOut: return "시간 초과"
+            case .deferred: return "에이전트 창으로 넘김"
+            case .withdrawn: return "에이전트가 거둠"
             }
         }
 
         var label: String {
             switch self {
-            case .check(nil): "✓"
-            case .check(let m?): String(localized: "✓ (\(m)분 허용)")
-            case .cross: "✗"
-            case .frozen: String(localized: "멈춤")
-            case .timedOut: String(localized: "시간 초과")
-            case .deferred: String(localized: "에이전트 창으로 넘김")
-            case .withdrawn: String(localized: "에이전트가 거둠")
+            case .check(let m, let n, let auto):
+                var parts: [String] = []
+                if n > 1 { parts.append(String(localized: "\(n)개 한꺼번에")) }
+                if let m { parts.append(String(localized: "\(m)분 허용")) }
+                if let auto { parts.append(String(localized: "\(Overlays.untilText(auto))까지 자동 승인 시작")) }
+                return parts.isEmpty ? "✓" : "✓ (\(parts.joined(separator: ", ")))"
+            case .auto(let until): return String(localized: "자동 승인, \(Overlays.untilText(until))까지")
+            case .cross: return "✗"
+            case .frozen: return String(localized: "멈춤")
+            case .timedOut: return String(localized: "시간 초과")
+            case .deferred: return String(localized: "에이전트 창으로 넘김")
+            case .withdrawn: return String(localized: "에이전트가 거둠")
             }
         }
     }
@@ -71,24 +91,36 @@ final class ApprovalQueue {
         let until: Date
     }
 
-    private(set) var current: Item?
+    /// 패널에 보이는 요청 (평소에는 하나)
+    private(set) var shown: [Item] = []
+    var current: Item? { shown.first }
     private var queue: [Item] = []
     private(set) var grants: [Grant] = []
-    /// 묶음 승인 기한(분). 0이면 묶음 승인을 받지 않는다
+    /// 같은 요청 묶음 승인 기한(분). 0이면 묶음 승인을 받지 않는다
     var grantMinutes = 10
+    /// 기다리는 요청을 모두 한 패널에 띄우고 ✓ 한 번으로 허용한다
+    var batch = false
+    /// 자동 승인 시간(분). 0이면 패널에 자동 승인 상자를 두지 않는다
+    var autoMinutes = 0
     /// 지금 패널에서 사람이 '다시 묻지 않기'를 골랐는지
     private(set) var grantChosen = false
+    /// 지금 패널에서 사람이 '자동 승인'을 골랐는지
+    private(set) var autoChosen = false
+    /// 자동 승인이 끝나는 때. nil이면 자동 승인 중이 아니다
+    private(set) var autoUntil: Date?
     private var approvals: [Date] = []
     private var denyCooldownUntil = Date.distantPast
     private var perAgent: [pid_t: [Date]] = [:]
     private var timer: Timer?
 
-    /// 패널을 띄우고 내린다 (메인 스레드)
+    /// 패널을 띄우고 내린다 (메인 스레드). onShow에는 첫 요청이 오고, 보이는 요청 전체는 shown에 있다
     var onShow: ((Item) -> Void)?
     var onHide: (() -> Void)?
+    /// 패널이 떠 있는 채로 보이는 요청이 늘거나 줄었다
+    var onChange: (() -> Void)?
     var onDecided: ((Item, HookReply, How) -> Void)?
 
-    var visible: Bool { current != nil }
+    var visible: Bool { !shown.isEmpty }
 
     enum Admission { case queued, passthrough(String) }
 
@@ -102,7 +134,7 @@ final class ApprovalQueue {
         if approvals.count >= 5 { return .passthrough("1분에 ✓ 다섯 번 넘음") }
         var recent = (perAgent[agentPID] ?? []).filter { now.timeIntervalSince($0) < 60 }
         if recent.count >= 20 { return .passthrough("에이전트별 요청 수 제한") }
-        if queue.count >= 4 { return .passthrough("대기 줄이 가득 참") }
+        if shown.count + queue.count >= (batch ? Self.batchCapacity : Self.capacity) { return .passthrough("대기 줄이 가득 참") }
         recent.append(now)
         perAgent[agentPID] = recent
         let item = Item(id: UUID().uuidString, request: req, agent: agent, agentPID: agentPID, matched: matched, received: now,
@@ -123,30 +155,81 @@ final class ApprovalQueue {
         }
     }
 
-    /// ✓ 처리. 그리기를 시작한 시각(MonoClock)이 패널을 띄운 뒤 1초 이상이어야 한다.
-    func approve(strokeBegan: Double, occluded: Bool) -> String? {
-        guard let cur = current, let shown = cur.shownAt else { return nil }
+    /// ✓ 처리. 그리기를 시작한 시각(MonoClock)보다 1초 이상 먼저 보이던 요청만 허용한다.
+    /// 자동 승인을 골랐으면 자동 승인을 시작하고, 아직 1초가 안 된 요청과 줄에서 기다리는 요청도 함께 허용한다
+    func approve(strokeBegan: Double, occluded: Bool, now: Date = Date()) -> String? {
+        guard !shown.isEmpty else { return nil }
         if occluded { return String(localized: "다른 창이 승인 패널을 가리고 있어 ✓를 받지 않음") }
-        if strokeBegan - shown < Self.showBeforeStroke { return String(localized: "패널이 뜬 지 1초가 안 되어 ✓를 받지 않음") }
-        approvals.append(Date())
+        let ready = shown.filter { ($0.shownAt ?? .infinity) <= strokeBegan - Self.showBeforeStroke }
+        if ready.isEmpty { return String(localized: "패널이 뜬 지 1초가 안 되어 ✓를 받지 않음") }
+        approvals.append(now)
+        var grantMade: Int?
         // 어느 에이전트인지 모르면(pid 0) 묶음 승인을 만들지 않는다
-        if grantChosen && grantMinutes > 0 && cur.agentPID > 0 {
-            let g = Self.grantKey(cur.request)
-            grants.removeAll { $0.key == g.key && $0.agentPID == cur.agentPID }
-            grants.append(Grant(key: g.key, agentPID: cur.agentPID, agent: cur.agent, what: g.what,
-                                until: Date().addingTimeInterval(Double(grantMinutes) * 60)))
-            finish(HookReply(decision: .allow, reason: String(localized: "Retouch: 트랙패드 ✓로 승인 (\(grantMinutes)분 동안 같은 요청 허용)")),
-                   how: .check(grantMinutes: grantMinutes))
-        } else {
-            finish(HookReply(decision: .allow, reason: String(localized: "Retouch: 트랙패드 ✓로 승인")), how: .check(grantMinutes: nil))
+        if grantChosen && grantMinutes > 0 {
+            for item in ready where item.agentPID > 0 {
+                let g = Self.grantKey(item.request)
+                grants.removeAll { $0.key == g.key && $0.agentPID == item.agentPID }
+                grants.append(Grant(key: g.key, agentPID: item.agentPID, agent: item.agent, what: g.what,
+                                    until: now.addingTimeInterval(Double(grantMinutes) * 60)))
+                grantMade = grantMinutes
+            }
         }
+        var started: Date?
+        if autoChosen && autoMinutes > 0 {
+            let until = now.addingTimeInterval(Double(min(autoMinutes, Self.maxAutoMinutes)) * 60)
+            autoUntil = until
+            started = until
+        }
+        let reason = if let started {
+            String(localized: "Retouch: 트랙패드 ✓로 승인 (\(Overlays.untilText(started))까지 자동 승인)")
+        } else if let grantMade {
+            String(localized: "Retouch: 트랙패드 ✓로 승인 (\(grantMade)분 동안 같은 요청 허용)")
+        } else {
+            String(localized: "Retouch: 트랙패드 ✓로 승인")
+        }
+        let rest = started == nil ? [] : shown.filter { r in !ready.contains { $0.id == r.id } } + queue
+        decide(ready, HookReply(decision: .allow, reason: reason), how: .check(grantMinutes: grantMade, together: ready.count, autoUntil: started))
+        if let started, !rest.isEmpty { decide(rest, Self.autoReply(until: started), how: .auto(until: started)) }
+        settle()
         return nil
     }
 
     /// 사람이 패널의 '다시 묻지 않기'를 바꿨다
     func setGrantChosen(_ on: Bool) {
-        guard let cur = current, cur.agentPID > 0, grantMinutes > 0 else { return }
+        guard shown.contains(where: { $0.agentPID > 0 }), grantMinutes > 0 else { return }
         grantChosen = on
+    }
+
+    /// 사람이 패널의 '자동 승인'을 바꿨다
+    func setAutoChosen(_ on: Bool) {
+        guard !shown.isEmpty, autoMinutes > 0 else { return }
+        autoChosen = on
+    }
+
+    /// 자동 승인 중이면 끝나는 때
+    func activeAuto(now: Date = Date()) -> Date? {
+        guard let u = autoUntil else { return nil }
+        if u <= now { autoUntil = nil; return nil }
+        return u
+    }
+
+    /// 자동 승인을 끝낸다. 끝낸 것이 있으면 true
+    @discardableResult
+    func stopAuto() -> Bool {
+        defer { autoUntil = nil }
+        return autoUntil != nil
+    }
+
+    /// 설정에서 자동 승인 시간을 줄이면 이미 시작한 자동 승인도 그 안으로 줄인다
+    func limitAuto(minutes: Int, now: Date = Date()) {
+        autoMinutes = max(0, min(minutes, Self.maxAutoMinutes))
+        guard let u = autoUntil else { return }
+        if autoMinutes == 0 { autoUntil = nil; return }
+        autoUntil = min(u, now.addingTimeInterval(Double(autoMinutes) * 60))
+    }
+
+    static func autoReply(until: Date) -> HookReply {
+        HookReply(decision: .allow, reason: String(localized: "Retouch: 사람이 \(Overlays.untilText(until))까지 자동 승인을 켬"))
     }
 
     /// 기한 안의 묶음 승인이 이 요청에 맞는지
@@ -165,40 +248,44 @@ final class ApprovalQueue {
         ToolSummary.grantKey(toolName: req.toolName, inputJSON: req.toolInputJSON, cwd: req.cwd)
     }
 
+    /// X 처리. 패널에 보이는 요청을 모두 거부한다
     func deny(reason: String = String(localized: "Retouch: 사람이 거부"), how: How = .cross) {
-        guard current != nil else { return }
+        guard !shown.isEmpty else { return }
         denyCooldownUntil = Date().addingTimeInterval(5)
-        finish(HookReply(decision: .deny, reason: reason), how: how)
+        decide(shown, HookReply(decision: .deny, reason: reason), how: how)
+        settle()
     }
 
     /// 사람이 패널에서 '에이전트 창에서 답하기'를 눌렀다. 에이전트의 권한 요청만 넘길 수 있다
     func deferToAgent() {
-        guard let cur = current, cur.request.isPermissionRequest else { return }
-        finish(HookReply(decision: .passthrough), how: .deferred)
+        let permissions = shown.filter(\.request.isPermissionRequest)
+        guard !permissions.isEmpty else { return }
+        decide(permissions, HookReply(decision: .passthrough), how: .deferred)
+        settle()
     }
 
     /// 보이는 것이든 줄에서 기다리는 것이든 조건에 맞는 요청이 있는지
     func has(where match: (Item) -> Bool) -> Bool {
-        (current.map(match) ?? false) || queue.contains(where: match)
+        shown.contains(where: match) || queue.contains(where: match)
     }
 
-    /// 조건에 맞는 요청을 결정 없이 내린다 (보고 있던 것이면 패널도 내린다). 훅에는 원래 흐름으로 답한다
+    /// 조건에 맞는 요청을 결정 없이 내린다. 훅에는 원래 흐름으로 답한다
     func withdraw(where match: (Item) -> Bool) {
-        let gone = queue.filter(match)
-        queue.removeAll(where: match)
-        for i in gone {
-            i.reply(HookReply(decision: .passthrough))
-            onDecided?(i, HookReply(decision: .passthrough), .withdrawn)
-        }
-        if let cur = current, match(cur) { finish(HookReply(decision: .passthrough), how: .withdrawn) }
+        let gone = shown.filter(match) + queue.filter(match)
+        guard !gone.isEmpty else { return }
+        let before = shown.count
+        decide(gone, HookReply(decision: .passthrough), how: .withdrawn)
+        afterRemoval(shownBefore: before)
     }
 
     func denyAll(reason: String) {
-        let all = (current.map { [$0] } ?? []) + queue
+        let all = shown + queue
+        let wasVisible = visible
         queue.removeAll()
-        current = nil
+        shown.removeAll()
         grantChosen = false
-        onHide?()
+        autoChosen = false
+        if wasVisible { onHide?() }
         for i in all {
             i.reply(HookReply(decision: .deny, reason: reason))
             onDecided?(i, HookReply(decision: .deny, reason: reason), .frozen)
@@ -207,25 +294,61 @@ final class ApprovalQueue {
 
     var summary: ApprovalSummary? {
         guard let c = current else { return nil }
-        return ApprovalSummary(id: c.id, tool: c.request.toolName, agent: c.agent, expires: c.deadline)
+        return ApprovalSummary(id: c.id, tool: c.request.toolName, agent: c.agent, expires: c.deadline, count: shown.count + queue.count)
     }
 
-    private func finish(_ reply: HookReply, how: How) {
-        guard let cur = current else { return }
-        current = nil
+    /// 요청들을 줄과 패널에서 빼고 답한다. 패널은 settle이나 afterRemoval이 맞춘다
+    private func decide(_ items: [Item], _ reply: HookReply, how: How) {
+        let ids = Set(items.map(\.id))
+        shown.removeAll { ids.contains($0.id) }
+        queue.removeAll { ids.contains($0.id) }
+        for i in items {
+            i.reply(reply)
+            onDecided?(i, reply, how)
+        }
+    }
+
+    /// 사람이 정한 뒤: 패널을 내리고, 남은 요청이 있으면 새로 띄운다 (상자의 선택은 다음 결정에 이어지지 않는다)
+    private func settle() {
         grantChosen = false
+        autoChosen = false
         onHide?()
-        cur.reply(reply)
-        onDecided?(cur, reply, how)
+        queue.insert(contentsOf: shown.map { var i = $0; i.shownAt = nil; return i }, at: 0)
+        shown.removeAll()
         advance()
     }
 
+    /// 사람의 결정 없이 요청이 빠진 뒤 (거둠, 시간 초과)
+    private func afterRemoval(shownBefore: Int) {
+        if shown.count == shownBefore { return }
+        if shown.isEmpty {
+            grantChosen = false
+            autoChosen = false
+            onHide?()
+            advance()
+        } else {
+            onChange?()
+        }
+    }
+
     private func advance() {
-        guard current == nil, !queue.isEmpty else { return }
-        var next = queue.removeFirst()
-        next.shownAt = MonoClock.now()
-        current = next
-        onShow?(next)
+        guard !queue.isEmpty else { return }
+        let now = MonoClock.now()
+        if batch {
+            let fresh = shown.isEmpty
+            for var i in queue {
+                i.shownAt = now
+                shown.append(i)
+            }
+            queue.removeAll()
+            if fresh { onShow?(shown[0]) } else { onChange?() }
+        } else {
+            guard shown.isEmpty else { return }
+            var next = queue.removeFirst()
+            next.shownAt = now
+            shown = [next]
+            onShow?(next)
+        }
     }
 
     private func ensureTimer() {
@@ -244,18 +367,14 @@ final class ApprovalQueue {
         // 훅이 사라진 요청은 답할 곳이 없다
         withdraw { $0.requesterPID > 0 && !AgentProcesses.alive($0.requesterPID) }
         // 기한이 지난 요청이 줄에서 올라와도 같은 번에 처리한다
-        while let cur = current, now >= cur.deadline {
-            if !cur.request.isPermissionRequest { denyCooldownUntil = now.addingTimeInterval(2) }
-            finish(Self.timeoutReply(cur), how: .timedOut)
+        while true {
+            let expired = (shown + queue).filter { now >= $0.deadline }
+            if expired.isEmpty { break }
+            let before = shown.count
+            if expired.contains(where: { !$0.request.isPermissionRequest }) { denyCooldownUntil = now.addingTimeInterval(2) }
+            for i in expired { decide([i], Self.timeoutReply(i), how: .timedOut) }
+            afterRemoval(shownBefore: before)
         }
-        // 줄에서 기다리다 기한이 지난 요청
-        let expired = queue.filter { now >= $0.deadline }
-        queue.removeAll { now >= $0.deadline }
-        for i in expired {
-            let r = Self.timeoutReply(i)
-            i.reply(r)
-            onDecided?(i, r, .timedOut)
-        }
-        if current == nil && queue.isEmpty { timer?.invalidate(); timer = nil }
+        if shown.isEmpty && queue.isEmpty { timer?.invalidate(); timer = nil }
     }
 }
