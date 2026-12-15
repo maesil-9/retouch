@@ -58,6 +58,8 @@ struct InputStroke {
 
     /// ✓: 짧은 팔이 오른쪽 아래로 먼저, 긴 팔이 오른쪽 위로 나중. 꺾이는 점(가장 낮은 점)이 앞쪽 60% 안에 있고,
     /// 올라가는 높이가 내려가는 높이의 1.3배를 넘으며(V는 두 팔이 같아 걸린다), 끝점은 시작점보다 오른쪽 위.
+    /// 내려가는 높이가 올라가는 높이의 15%에 못 미치면 / 위로에 갈고리가 붙은 것과 같으므로 거른다.
+    /// 승인 패널에서는 / 위로가 후보에서 빠지므로 점수 차이에 기대지 않고 여기서 막는다.
     /// $P는 순서를 보지 않으므로 거꾸로 그린 ✓를 여기서 거른다. 수치는 정규화 좌표(RMS 반지름 0.35, 대략 긴 변 1) 기준.
     static func isCheckShaped(xs: [Float], ys: [Float]) -> Bool {
         let n = xs.count
@@ -72,7 +74,7 @@ struct InputStroke {
         let drop = sy - by
         let rise = ey - by
         guard lowest >= 1, Float(lowest) <= Float(n - 1) * 0.6 else { return false }
-        guard drop >= 0.06, rise >= 0.45, rise > drop * 1.3 else { return false }
+        guard drop >= 0.06, drop >= rise * 0.15, rise >= 0.45, rise > drop * 1.3 else { return false }
         guard bx >= sx - 0.08, ex >= bx + 0.15, ex >= sx + 0.2 else { return false }
         return true
     }

@@ -233,6 +233,51 @@ struct AgentTests {
         }
     }
 
+    /// 꺾이는 점 (0.3, 0)에서 긴 팔이 (1, endH)로 오르고, 첫 팔은 긴 팔 길이의 ratio배로 왼쪽 위에서 내려오는 ✓
+    static func check(ratio: Float, endH: Float) -> [SIMD2<Float>] {
+        let corner = SIMD2<Float>(0.3, 0), end = SIMD2<Float>(1, endH)
+        let d = end - corner
+        let short = (d.x * d.x + d.y * d.y).squareRoot() * ratio
+        return [corner + SIMD2(-0.62, 0.78) * short, corner, end]
+    }
+
+    @Test("첫 팔이 짧은 ✓(긴 팔의 4분의 1~3분의 1)도 받아들인다")
+    func shortFirstArmCheck() throws {
+        var rng = SeededRNG(seed: 71)
+        var hits = 0, total = 0
+        var misses: [String] = []
+        for ratio: Float in [0.25, 0.3] {
+            for endH: Float in [0.9, 1.0, 1.1, 1.2] {
+                for _ in 0..<10 {
+                    let pts = StrokeSynth.perturb(Self.check(ratio: ratio, endH: endH), rng: &rng)
+                    let r = try #require(shared.recognize(pts))
+                    total += 1
+                    if r.accepted && r.id == "agent.check" {
+                        hits += 1
+                    } else {
+                        #expect(!r.accepted, "\(ratio)/\(endH) → \(r)")
+                        misses.append("\(ratio)/\(endH) \(r.id) \(String(format: "%.2f", r.score))")
+                    }
+                }
+            }
+        }
+        #expect(hits * 10 >= total * 8, "\(hits)/\(total), \(misses.prefix(6))")
+    }
+
+    @Test("첫 팔이 아주 짧은 ✓는 / 위로와 구별되지 않으므로 승인되지 않는다")
+    func tooShortFirstArmCheck() throws {
+        var rng = SeededRNG(seed: 72)
+        for ratio: Float in [0.08, 0.12] {
+            for endH: Float in [0.9, 1.1, 1.3] {
+                for _ in 0..<15 {
+                    let pts = StrokeSynth.perturb(Self.check(ratio: ratio, endH: endH), rng: &rng)
+                    let r = try #require(shared.recognize(pts))
+                    #expect(!(r.accepted && r.id == "agent.check"), "\(ratio)/\(endH) → \(r)")
+                }
+            }
+        }
+    }
+
     @Test("✗는 어느 대각선부터 그려도 agent.cross이고 N, Z와 섞이지 않는다")
     func crossVersusLetters() throws {
         // 템플릿에 없는 그리기 순서: 왼쪽 아래 → 오른쪽 위 → 오른쪽 아래 → 왼쪽 위 (첫 템플릿을 거꾸로)
