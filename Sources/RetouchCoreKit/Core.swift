@@ -98,6 +98,7 @@ public final class Core: NSObject {
     private var freezeMove: (CGPoint, Double)?
     /// 사람을 기다리는 에이전트 (훅을 부른 부모 PID)
     private var waitingAgents: [pid_t: WaitingAgent] = [:]
+    private var tour = AgentTour()
     /// 에이전트마다 마지막 도구 호출 시각
     private var agentLastHook: [pid_t: Date] = [:]
     /// 채널 알림을 기다리는 MCP 서버 (에이전트 PID → MCP 서버 PID와 답할 곳)
@@ -829,29 +830,37 @@ public final class Core: NSObject {
     }
 
     /// 기다리는 에이전트의 앱으로 간다. pid가 없으면 가장 오래 사람을 기다린 에이전트, 없으면 가장 최근에 할 일을 마친 에이전트,
-    /// 그것도 없으면 가장 최근에 움직인 에이전트로. pid가 있으면 기다리는 목록에 있는 것만 받는다
+    /// 그것도 없으면 가장 최근에 움직인 에이전트로. 잇달아 부르면 다음 에이전트로 간다 (AgentTour).
+    /// pid가 있으면(메뉴) 기다리는 목록에 있는 것만 받는다
     func goToAgent(pid: pid_t?) {
         pruneWaiting()
+        var position = 1, count = 1
         let target: pid_t?
         if let pid {
             target = waitingAgents[pid] == nil ? nil : pid
         } else {
-            let waiting = waitingAgents.values.filter { $0.kind == .waiting }.min { $0.since < $1.since }
-            let done = waitingAgents.values.filter { $0.kind == .done }.max { $0.since < $1.since }
-            target = (waiting ?? done).map { pid_t($0.id) }
-                ?? agentLastHook.filter { AgentProcesses.alive($0.key) }.max { $0.value < $1.value }?.key
+            let recent = agentLastHook.filter { AgentProcesses.alive($0.key) }.max { $0.value < $1.value }?.key
+            let stop = tour.next(waiting: Array(waitingAgents.values), fallback: recent, now: Date(), alive: AgentProcesses.alive)
+            target = stop?.pid
+            position = stop?.position ?? 1
+            count = stop?.count ?? 1
         }
         guard let target, AgentProcesses.alive(target) else {
             overlays.showHUD(String(localized: "기다리는 에이전트가 없습니다"), symbol: "checkmark.circle", tone: .info)
             return
         }
-        let name = waitingAgents[target]?.name ?? mcpClients[target] ?? String(localized: "에이전트")
+        let label = agentLabel(target)
         guard activateHost(of: target) else {
-            overlays.showHUD(String(localized: "\(name)이(가) 도는 앱을 찾지 못했습니다"), symbol: "questionmark.app", tone: .info)
+            overlays.showHUD(String(localized: "\(label)이(가) 도는 앱을 찾지 못했습니다"), symbol: "questionmark.app", tone: .info, duration: 2)
             return
         }
         waitingAgents[target] = nil
-        overlays.showHUD(String(localized: "에이전트로 가기 · \(name)"), symbol: "arrow.up.forward.app.fill", tone: .send)
+        if count > 1 {
+            overlays.showHUD(String(localized: "에이전트로 가기 · \(label) (\(position)/\(count))") + "\n" + String(localized: "다시 하면 다음 에이전트로 갑니다"),
+                             symbol: "arrow.up.forward.app.fill", tone: .send, duration: 2.5)
+        } else {
+            overlays.showHUD(String(localized: "에이전트로 가기 · \(label)"), symbol: "arrow.up.forward.app.fill", tone: .send, duration: 1.8)
+        }
     }
 
     private func toggleWatch() {

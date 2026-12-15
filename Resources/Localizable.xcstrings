@@ -3641,6 +3641,16 @@
         }
       }
     },
+    "다시 하면 다음 에이전트로 갑니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do it again to go to the next agent"
+          }
+        }
+      }
+    },
     "다시 확인" : {
       "localizations" : {
         "en" : {
@@ -6997,6 +7007,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Go to agent · %@"
+          }
+        }
+      }
+    },
+    "에이전트로 가기 · %@ (%lld/%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to agent · %@ (%lld of %lld)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "에이전트로 가기 · %1$@ (%2$lld/%3$lld)"
           }
         }
       }
