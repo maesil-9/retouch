@@ -49,7 +49,10 @@ public final class Core: NSObject {
     let gate = EventGate.shared
     let host = EngineHost()
     let runner = ActionRunner()
-    let recognizer = CharacterRecognizer()
+    /// 기본 템플릿과 저장한 내 글씨. 내 글씨를 바꾸면 새로 만든다
+    var recognizer = CharacterRecognizer()
+    var handwriting = HandwritingBook()
+    let trainer = HandwritingTrainer()
     let overlays = Overlays()
     let approvals = ApprovalQueue()
     let processes = AgentProcesses()
@@ -78,6 +81,8 @@ public final class Core: NSObject {
     private var tick = 0
     /// 메뉴에서 끄기를 눌러 ✓를 기다리는 중
     private var pendingQuitUntil: Date?
+    var quitConfirmPending: Bool { (pendingQuitUntil ?? .distantPast) > Date() }
+    var isFrozen: Bool { freezeState.frozen }
     private var quitting = false
     private var sessionEnding = false
     private var menuLaunches: [Date] = []
@@ -125,6 +130,7 @@ public final class Core: NSObject {
         if !FileManager.default.fileExists(atPath: RetouchPaths.confirmedSafety.path) {
             try? JSONFile.write(confirmed, to: RetouchPaths.confirmedSafety)
         }
+        loadHandwriting()
         applyConfig(store.config, error: store.lastError)
         store.onChange = { [weak self] c, err in DispatchQueue.main.async { self?.applyConfig(c, error: err) } }
         store.watch()
@@ -393,11 +399,15 @@ public final class Core: NSObject {
     }
 
     private func recognizeStroke(_ e: GestureEvent) {
+        // 학습 창이 열려 있으면 사람이 그린 획을 실행하지 않고 내 글씨 후보로 모은다 (멈춤, 승인, 끄기 확인 중에는 평소대로)
+        if e.fromRawTouch, trainer.active(), trainingPausedReason == nil {
+            let ok = trainer.capture(e.stroke, recognizer: recognizer, drawing: config.drawing)
+            overlays.endTrail(accepted: ok)
+            return
+        }
         // 승인 패널이 떠 있으면 ✓와 비슷한 획의 원래 동작을 꺼 둔다
         let excluded: Set<String> = approvals.visible ? ["char.V", "stroke.slashUp", "char.L"] : []
-        let r = recognizer.recognize(e.stroke, minScore: config.drawing.minScore, minMargin: config.drawing.minMargin,
-                                     strictMinScore: config.drawing.checkMinScore,
-                                     shortArmCheckMinScore: config.drawing.shortArmCheckMinScore, excluded: excluded)
+        let r = recognizer.recognize(e.stroke, drawing: config.drawing, excluded: excluded)
         if config.advanced.debugLogging { saveStroke(e, r) }
         guard let r, r.accepted else {
             overlays.endTrail(accepted: false)

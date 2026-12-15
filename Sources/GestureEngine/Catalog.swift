@@ -122,7 +122,7 @@ public enum GestureCatalog {
             "S": (String(localized: "저장"), "file.save"), "T": (String(localized: "새 탭"), "tab.new"),
         ]
         // I와 X는 따로 두지 않는다. 세로로 내려 긋는 획은 '아래로 긋기'(원본의 I와 같은 붙여넣기)이고,
-        // 한 획 X는 에이전트 거부(✗)로 읽는다. 사용자 템플릿을 더하는 기능이 생기면 다시 연다
+        // 한 획 X는 에이전트 거부(✗)로 읽는다. 내 글씨 학습으로도 열지 않는다 (HandwritingBook.trainableIDs)
         var list: [GestureInfo] = "ABCDEFGHJKLMNOPQRSTUVWYZ".map { c in
             let d = defaults[c]
             let letter = String(c)

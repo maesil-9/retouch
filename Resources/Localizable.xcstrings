@@ -745,6 +745,28 @@
         }
       }
     },
+    "%lld개 저장" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Save %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Save %lld"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld번째 바이트: %@" : {
       "localizations" : {
         "en" : {
@@ -874,6 +896,9 @@
           }
         }
       }
+    },
+    "+%lld" : {
+      "shouldTranslate" : false
     },
     ", 나 ] 가 와야 합니다" : {
       "localizations" : {
@@ -2218,6 +2243,16 @@
         }
       }
     },
+    "곧은 선으로 보입니다. 곧은 선은 방향 획으로 읽습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looks like a straight line. Straight lines are read as direction strokes"
+          }
+        }
+      }
+    },
     "관리형 설정(/Library/Application Support/ClaudeCode/managed-settings.json)의 훅은 관리자가 직접 지워야 합니다." : {
       "localizations" : {
         "en" : {
@@ -2334,6 +2369,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Other MCP Clients"
+          }
+        }
+      }
+    },
+    "그리기 자세(넓게 벌린 두 손가락)로 트랙패드에 평소처럼 %@를 그리세요. 다섯 번쯤이면 충분합니다. 이 창이 열려 있는 동안에는 그린 글자의 동작을 실행하지 않습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw %@ on the trackpad the way you usually do, in drawing posture (two fingers spread apart). About five times is enough. While this window is open, drawings don't run their actions."
           }
         }
       }
@@ -2488,6 +2533,16 @@
         }
       }
     },
+    "기본 모양" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built-in Shapes"
+          }
+        }
+      }
+    },
     "기본 브라우저" : {
       "localizations" : {
         "en" : {
@@ -2588,6 +2643,16 @@
         }
       }
     },
+    "끄기 확인을 기다리는 동안에는 학습하지 않습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not training while waiting for quit confirmation."
+          }
+        }
+      }
+    },
     "끄려면 트랙패드에 ✓를 그려 확인합니다" : {
       "localizations" : {
         "en" : {
@@ -2648,6 +2713,68 @@
         }
       }
     },
+    "내 글씨" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Handwriting"
+          }
+        }
+      }
+    },
+    "내 글씨 %lld개" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld handwriting sample"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld handwriting samples"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "내 글씨 학습: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Train My Handwriting: %@"
+          }
+        }
+      }
+    },
+    "내 글씨를 저장하지 못했습니다: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save your handwriting: %@"
+          }
+        }
+      }
+    },
+    "내 글씨를 지우지 못했습니다: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't remove your handwriting: %@"
+          }
+        }
+      }
+    },
     "내장 트랙패드" : {
       "localizations" : {
         "en" : {
@@ -2704,6 +2831,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nested too deeply"
+          }
+        }
+      }
+    },
+    "너무 작습니다. 조금 크게 그리세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too small. Draw a little bigger"
           }
         }
       }
@@ -2864,6 +3001,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold press"
+          }
+        }
+      }
+    },
+    "다른 글자와 너무 비슷합니다: %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too similar to another character: %@ %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "다른 글자와 너무 비슷합니다: %1$@ %2$@"
           }
         }
       }
@@ -3538,6 +3691,16 @@
         }
       }
     },
+    "멈춘 동안에는 학습하지 않습니다. ✓는 풀기에 씁니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not training while frozen. ✓ is used to unfreeze."
+          }
+        }
+      }
+    },
     "멈출 때 프로세스도 정지" : {
       "localizations" : {
         "en" : {
@@ -3956,6 +4119,16 @@
         }
       }
     },
+    "문자 학습은 설정 창에서만 할 수 있습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handwriting training is only available in the Settings window"
+          }
+        }
+      }
+    },
     "문자열 안에 제어 문자가 있습니다" : {
       "localizations" : {
         "en" : {
@@ -4042,6 +4215,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minimum distance to count as a swipe"
+          }
+        }
+      }
+    },
+    "받음" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accepted"
+          }
+        }
+      }
+    },
+    "받지 않음" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Accepted"
           }
         }
       }
@@ -4146,12 +4339,12 @@
         }
       }
     },
-    "붉은 칸은 동작이 있는 글자와 획, 파란 칸은 에이전트 제스처용입니다. 에이전트 칸은 바꿀 수 없습니다." : {
+    "붉은 칸은 동작이 있는 글자와 획, 파란 칸은 에이전트 제스처용입니다. 칸을 누르면 그리는 법을 보고 내 글씨를 학습시킬 수 있습니다. 에이전트 칸의 동작은 바꿀 수 없습니다. I는 아래로 긋기가, 한 획으로 그린 X는 ✗(거부)가 대신하므로 따로 칸이 없습니다." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Red cells are characters and strokes with actions; blue cells are for agent gestures. Agent cells can't be changed."
+            "value" : "Red cells are characters and strokes with actions; blue cells are agent gestures. Click a cell to see how to draw it and to train your own handwriting. Agent cells' actions can't be changed. There are no cells for I and X: a downward stroke stands in for I, and a one-stroke X is ✗ (deny)."
           }
         }
       }
@@ -4212,6 +4405,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quick Tab Switch"
+          }
+        }
+      }
+    },
+    "빼기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
           }
         }
       }
@@ -4984,6 +5187,16 @@
         }
       }
     },
+    "승인 패널이 떠 있는 동안에는 학습하지 않습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not training while an approval panel is open."
+          }
+        }
+      }
+    },
     "시간 초과" : {
       "localizations" : {
         "en" : {
@@ -5226,6 +5439,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stroke Down"
+          }
+        }
+      }
+    },
+    "아직 그린 글씨가 없습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing drawn yet"
           }
         }
       }
@@ -6514,6 +6737,38 @@
         }
       }
     },
+    "이 글자는 학습할 수 없습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This character can't be trained"
+          }
+        }
+      }
+    },
+    "이 글자의 내 글씨 %lld개를 지울까요?" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %lld handwriting sample for this character?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %lld handwriting samples for this character?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "이 맥에서 쓴 흔적이 없습니다" : {
       "localizations" : {
         "en" : {
@@ -6642,6 +6897,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude Code sessions that are already open must be restarted to read the new settings"
+          }
+        }
+      }
+    },
+    "이미 저장한 내 글씨 %lld개에 더합니다. 글자마다 최근 %lld개까지 남깁니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds to the %lld samples already saved. Up to the %lld most recent are kept per character."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "이미 저장한 내 글씨 %1$lld개에 더합니다. 글자마다 최근 %2$lld개까지 남깁니다."
           }
         }
       }
@@ -6992,6 +7263,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apply"
+          }
+        }
+      }
+    },
+    "전에는 못 알아봄 (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not recognized before (%@)"
+          }
+        }
+      }
+    },
+    "전에는 읽지 못함" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't be read before"
+          }
+        }
+      }
+    },
+    "전에도 알아봄 (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already recognized (%@)"
           }
         }
       }
@@ -7358,6 +7659,16 @@
         }
       }
     },
+    "짧은 팔을 먼저 오른쪽 아래로, 긴 팔을 나중에 오른쪽 위로 그려야 ✓입니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For ✓, draw the short arm down-right first, then the long arm up-right"
+          }
+        }
+      }
+    },
     "창" : {
       "localizations" : {
         "en" : {
@@ -7474,6 +7785,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reset"
+          }
+        }
+      }
+    },
+    "초록 점이 시작점입니다. 모든 글자는 한 번에 이어서 그립니다(손가락을 떼면 끝). 평소 그리는 대로 몇 번 그려 두면 그 모양도 이 글자로 알아봅니다. 다른 글자와 너무 비슷한 획은 받지 않습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The green dot marks the start. Every character is drawn in one stroke (lifting a finger ends it). Draw it a few times the way you usually do and that shape will be recognized as this character too. Strokes too similar to another character aren't accepted."
           }
         }
       }
@@ -8478,6 +8799,16 @@
         }
       }
     },
+    "학습하기…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Train…"
+          }
+        }
+      }
+    },
     "한 손가락을 올려둔 채, 그 오른쪽을 다른 손가락으로 탭" : {
       "localizations" : {
         "en" : {
@@ -8672,6 +9003,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "획이 너무 짧습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stroke is too short"
           }
         }
       }

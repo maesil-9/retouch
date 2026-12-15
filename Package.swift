@@ -37,7 +37,7 @@ let package = Package(
 
         // 실행 파일
         .executableTarget(name: "RetouchCore", dependencies: ["RetouchCoreKit"], swiftSettings: v5),
-        .executableTarget(name: "RetouchApp", dependencies: ["RetouchConfig", "RetouchIPC", "GestureEngine", "AgentBridge"], swiftSettings: v5),
+        .executableTarget(name: "RetouchApp", dependencies: ["RetouchConfig", "RetouchIPC", "GestureEngine", "AgentBridge", "CharacterRecognizer"], swiftSettings: v5),
         .executableTarget(name: "retouch", dependencies: ["AgentBridge", "RetouchIPC"], swiftSettings: v5),
         .executableTarget(name: "mtrecord", dependencies: ["TouchKit", "GestureEngine"], swiftSettings: v5),
 
@@ -45,6 +45,6 @@ let package = Package(
         .testTarget(name: "CharacterRecognizerTests", dependencies: ["CharacterRecognizer"]),
         .testTarget(name: "RetouchConfigTests", dependencies: ["RetouchConfig"]),
         .testTarget(name: "AgentBridgeTests", dependencies: ["AgentBridge", "RetouchIPC"]),
-        .testTarget(name: "RetouchCoreKitTests", dependencies: ["RetouchCoreKit", "RetouchIPC", "TouchKit", "EventGate", "GestureEngine"], swiftSettings: v5),
+        .testTarget(name: "RetouchCoreKitTests", dependencies: ["RetouchCoreKit", "RetouchIPC", "RetouchConfig", "TouchKit", "EventGate", "GestureEngine", "CharacterRecognizer"], swiftSettings: v5),
     ]
 )

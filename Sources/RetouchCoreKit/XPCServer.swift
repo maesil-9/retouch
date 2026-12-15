@@ -70,11 +70,35 @@ extension Core {
         case .agentNotice(let n): agentNotice(n, peerPID: peerPID); respond(.ok)
         case .mcpWaitEvent: mcpWaitEvent(peerPID: peerPID, respond: respond)
         case .quit:
-            guard AgentProcesses.path(of: peerPID).map({ URL(fileURLWithPath: $0).lastPathComponent }) == "RetouchApp" else {
+            guard isSettingsApp(peerPID) else {
                 respond(.error(String(localized: "Retouch 끄기는 메뉴 막대에서만 할 수 있습니다")))
                 return
             }
             requestQuit(respond)
+        case .trainingBegin, .trainingStatus, .trainingRemove, .trainingEnd, .handwritingDelete:
+            // 학습 중에는 그린 글자를 실행하지 않으므로 학습을 열고 이어 가는 것은 설정 앱만 한다
+            guard isSettingsApp(peerPID) else {
+                respond(.error(String(localized: "문자 학습은 설정 창에서만 할 수 있습니다")))
+                return
+            }
+            respond(training(req))
+        case .handwriting: respond(.handwriting(handwritingEntries()))
         }
+    }
+
+    private func training(_ req: IPCRequest) -> IPCResponse {
+        switch req {
+        case .trainingBegin(let id): trainingBegin(id)
+        case .trainingStatus: .training(trainingStatus())
+        case .trainingRemove(let i): trainingRemove(i)
+        case .trainingEnd(let save): trainingEnd(save: save)
+        case .handwritingDelete(let id): handwritingDelete(id)
+        default: .error("unexpected")
+        }
+    }
+
+    /// 요청을 보낸 프로세스가 Retouch 설정 앱(메뉴 막대 앱)인지
+    private func isSettingsApp(_ pid: pid_t) -> Bool {
+        AgentProcesses.path(of: pid).map { URL(fileURLWithPath: $0).lastPathComponent } == "RetouchApp"
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import RetouchConfig
+import RetouchIPC
 import SwiftUI
 
 /// 개발용: `RetouchApp --snapshot 폴더`로 띄우면 창을 화면에 올리지 않고 설정, 첫 실행 안내, 터치 시각화를
@@ -39,12 +40,39 @@ enum Snapshot {
             }))
         }
         jobs.append(("onboarding", NSSize(width: 620, height: 500), { AnyView(OnboardingView().environment(state)) }))
+        jobs.append(("training", NSSize(width: 560, height: 470), { AnyView(TrainingSheet(id: "agent.check", preview: demoTraining).background(Color(nsColor: .windowBackgroundColor))) }))
+        jobs.append(("handwriting", NSSize(width: 620, height: 330), {
+            let m = HandwritingModel()
+            m.entries = ["agent.check": demoChecks.map { $0.map { [$0.x, $0.y] } }]
+            return AnyView(Form { Section(String(localized: "계속, 승인")) { HandwritingRows(id: "agent.check", model: m) } }
+                .formStyle(.grouped).environment(state))
+        }))
         jobs.append(("visualizer", NSSize(width: 960, height: 600), { AnyView(VisualizerView().environment(state)) }))
         jobs.append(("menu", NSSize(width: 360, height: 640), {
             AnyView(VStack(alignment: .leading, spacing: 6) { MenuBarContent().environment(state) }
                 .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
         }))
         render(jobs, index: 0, to: out)
+    }
+
+    /// 학습 창 그림에 쓰는 획 (mm, y 위쪽)
+    private static let demoChecks: [[SIMD2<Float>]] = [
+        [SIMD2(0, 10), SIMD2(3, 5), SIMD2(6, 0), SIMD2(11, 12), SIMD2(15, 29)],
+        [SIMD2(0, 9), SIMD2(5, 0), SIMD2(10, 11), SIMD2(16, 27)],
+        [SIMD2(0, 12), SIMD2(2, 6), SIMD2(5, 1), SIMD2(7, 0), SIMD2(12, 13), SIMD2(17, 26)],
+    ]
+
+    private static var demoTraining: TrainingStatus {
+        func raw(_ p: [SIMD2<Float>]) -> [[Float]] { p.map { [$0.x, $0.y] } }
+        var samples = demoChecks.enumerated().map { k, p in
+            TrainingSampleInfo(points: raw(p), problem: nil, beforeID: "agent.check", beforeScore: [0.74, 0.79, 0.91][k],
+                               beforeAccepted: k == 2)
+        }
+        samples.append(TrainingSampleInfo(points: raw([SIMD2(0, 0), SIMD2(10, 10.5), SIMD2(20, 21)]), problem: .straightLine,
+                                          beforeID: "stroke.slashUp", beforeScore: 0.97, beforeAccepted: true))
+        samples.append(TrainingSampleInfo(points: raw([SIMD2(0, 20), SIMD2(10, 0), SIMD2(20, 20)]), problem: .tooClose(id: "char.V", score: 0.93),
+                                          beforeID: "char.V", beforeScore: 0.93, beforeAccepted: true))
+        return TrainingStatus(id: "agent.check", samples: samples, saved: 0, paused: nil)
     }
 
     private static func render(_ jobs: [(String, NSSize, () -> AnyView)], index: Int, to out: URL) {

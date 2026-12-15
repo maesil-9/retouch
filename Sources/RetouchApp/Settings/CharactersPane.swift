@@ -6,6 +6,7 @@ import SwiftUI
 struct CharactersPane: View {
     @Environment(AppState.self) private var state
     @State private var selected: GestureID?
+    @State private var handwriting = HandwritingModel()
 
     private let columns = [GridItem(.adaptive(minimum: 64, maximum: 90), spacing: 8)]
 
@@ -41,13 +42,16 @@ struct CharactersPane: View {
             Section {
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(GestureCatalog.characters) { info in
-                        CharCell(info: info, selected: selected == info.id)
+                        CharCell(info: info, selected: selected == info.id, trained: handwriting.count(info.id.raw))
                             .onTapGesture {
                                 withAnimation(.snappy(duration: 0.15)) { selected = selected == info.id ? nil : info.id }
                             }
                     }
                     ForEach(agentTemplates) { info in
-                        AgentCharCell(info: info)
+                        AgentCharCell(info: info, selected: selected == info.id, trained: handwriting.count(info.id.raw))
+                            .onTapGesture {
+                                withAnimation(.snappy(duration: 0.15)) { selected = selected == info.id ? nil : info.id }
+                            }
                     }
                 }
                 .padding(.vertical, 4)
@@ -55,15 +59,21 @@ struct CharactersPane: View {
             } header: {
                 Text("글자와 획")
             } footer: {
-                Footnote("붉은 칸은 동작이 있는 글자와 획, 파란 칸은 에이전트 제스처용입니다. 에이전트 칸은 바꿀 수 없습니다.")
+                Footnote("붉은 칸은 동작이 있는 글자와 획, 파란 칸은 에이전트 제스처용입니다. 칸을 누르면 그리는 법을 보고 내 글씨를 학습시킬 수 있습니다. 에이전트 칸의 동작은 바꿀 수 없습니다. I는 아래로 긋기가, 한 획으로 그린 X는 ✗(거부)가 대신하므로 따로 칸이 없습니다.")
             }
 
             if let id = selected, let info = GestureCatalog.info(id) {
                 Section(info.name) {
-                    Toggle("켜기", isOn: state.gestureEnabledBinding(id).binding)
-                    Text(info.how).font(.callout).foregroundStyle(.secondary)
-                    GestureDetail(info: info, allowsSensitive: true, indent: 0)
-                        .id(id)
+                    if info.id.raw.hasPrefix("agent.") {
+                        Text(info.how).font(.callout).foregroundStyle(.secondary)
+                    } else {
+                        Toggle("켜기", isOn: state.gestureEnabledBinding(id).binding)
+                        Text(info.how).font(.callout).foregroundStyle(.secondary)
+                        GestureDetail(info: info, allowsSensitive: true, indent: 0)
+                            .id(id)
+                    }
+                    HandwritingRows(id: id.raw, model: handwriting)
+                        .id("hw-\(id.raw)")
                 }
             }
 
@@ -72,6 +82,7 @@ struct CharactersPane: View {
             }
         }
         .formStyle(.grouped)
+        .task { await handwriting.load() }
     }
 
     private var agentTemplates: [GestureInfo] {
@@ -103,6 +114,7 @@ struct CharCell: View {
     @Environment(AppState.self) private var state
     let info: GestureInfo
     var selected: Bool
+    var trained = 0
 
     var body: some View {
         let enabled = state.config.isEnabled(info.id)
@@ -124,6 +136,7 @@ struct CharCell: View {
         .padding(.horizontal, 4)
         .background(hasAction ? Color.red.opacity(0.14) : Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
+        .overlay(alignment: .topTrailing) { TrainedBadge(count: trained) }
         .opacity(enabled ? 1 : 0.55)
         .contentShape(Rectangle())
         .help("\(info.name): \(info.how)")
@@ -132,6 +145,8 @@ struct CharCell: View {
 
 struct AgentCharCell: View {
     let info: GestureInfo
+    var selected = false
+    var trained = 0
 
     var body: some View {
         VStack(spacing: 2) {
@@ -145,6 +160,24 @@ struct AgentCharCell: View {
         .frame(maxWidth: .infinity, minHeight: 56)
         .padding(.horizontal, 4)
         .background(Color.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
+        .overlay(alignment: .topTrailing) { TrainedBadge(count: trained) }
+        .contentShape(Rectangle())
         .help("\(info.name): \(info.how). 에이전트 설정에서 다룹니다")
+    }
+}
+
+/// 내 글씨를 학습시킨 칸의 표시
+struct TrainedBadge: View {
+    let count: Int
+
+    var body: some View {
+        if count > 0 {
+            Image(systemName: "pencil.circle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(Color.accentColor)
+                .padding(3)
+                .help(String(localized: "내 글씨 \(count)개"))
+        }
     }
 }

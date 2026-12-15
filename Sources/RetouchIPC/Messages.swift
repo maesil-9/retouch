@@ -352,6 +352,18 @@ public enum IPCRequest: Codable, Sendable {
     case mcpWaitEvent(parentPID: Int32)
     /// Retouch를 끈다. 메뉴 막대 앱만 보낼 수 있고, 에이전트 안전 기능이 켜져 있으면 ✓로 확인한다
     case quit
+    /// 문자 학습을 시작한다. 그동안 트랙패드로 그린 획은 실행하지 않고 내 글씨 후보로 모은다 (설정 앱만)
+    case trainingBegin(id: String)
+    /// 학습 상태. 학습 창이 열려 있는 동안 계속 묻는다 (묻지 않으면 코어가 학습을 끝낸다)
+    case trainingStatus
+    /// 모은 후보 하나를 뺀다
+    case trainingRemove(index: Int)
+    /// 학습을 끝낸다. save면 받아들인 후보를 내 글씨로 저장한다 (설정 앱만)
+    case trainingEnd(save: Bool)
+    /// 저장한 내 글씨
+    case handwriting
+    /// 한 글자의 내 글씨를 모두 지운다 (설정 앱만)
+    case handwritingDelete(id: String)
 }
 
 public enum IPCResponse: Codable, Sendable {
@@ -366,4 +378,58 @@ public enum IPCResponse: Codable, Sendable {
     case quit(confirmNeeded: Bool)
     /// mcpWaitEvent의 답. 보낼 것이 없으면 nil
     case channelEvent(ChannelEvent?)
+    case training(TrainingStatus)
+    case handwriting([HandwritingEntry])
+}
+
+/// 학습 창에서 그린 획 하나
+public struct TrainingSampleInfo: Codable, Sendable, Equatable {
+    /// [x, y] mm, y가 위쪽
+    public var points: [[Float]]
+    /// 받지 않은 까닭. nil이면 받음
+    public var problem: TrainingProblem?
+    /// 학습하기 전에는 무엇으로 읽혔는지
+    public var beforeID: String?
+    public var beforeScore: Double?
+    public var beforeAccepted: Bool
+
+    public init(points: [[Float]], problem: TrainingProblem?, beforeID: String?, beforeScore: Double?, beforeAccepted: Bool) {
+        self.points = points; self.problem = problem
+        self.beforeID = beforeID; self.beforeScore = beforeScore; self.beforeAccepted = beforeAccepted
+    }
+
+    public var accepted: Bool { problem == nil }
+}
+
+public enum TrainingProblem: Codable, Sendable, Equatable {
+    case unusable
+    case tooSmall
+    case straightLine
+    case checkShape
+    case tooClose(id: String, score: Double)
+}
+
+public struct TrainingStatus: Codable, Sendable, Equatable {
+    /// 학습 중인 id. nil이면 학습 중이 아니다
+    public var id: String?
+    public var samples: [TrainingSampleInfo]
+    /// 이 글자에 이미 저장한 내 글씨 수
+    public var saved: Int
+    /// 멈춤이나 승인 패널 때문에 지금은 획을 학습에 쓰지 않으면 그 까닭
+    public var paused: String?
+
+    public init(id: String?, samples: [TrainingSampleInfo], saved: Int, paused: String?) {
+        self.id = id; self.samples = samples; self.saved = saved; self.paused = paused
+    }
+}
+
+/// 저장한 내 글씨 (글자 하나)
+public struct HandwritingEntry: Codable, Sendable, Equatable {
+    public var id: String
+    /// 획마다 [x, y] 목록
+    public var samples: [[[Float]]]
+
+    public init(id: String, samples: [[[Float]]]) {
+        self.id = id; self.samples = samples
+    }
 }

@@ -128,7 +128,7 @@ Retouch's classic gestures come from jitouch. Every gesture can be turned on or 
 
 ### Drawing characters
 
-Draw letters or strokes on the trackpad with two fingers, your index and ring fingers. You can draw A through Z. These are on by default:
+Draw letters or strokes on the trackpad with two fingers, your index and ring fingers. You can draw A through Z, except I and X. These are on by default:
 
 | Draw | Default action |
 |---|---|
@@ -142,6 +142,8 @@ Draw letters or strokes on the trackpad with two fingers, your index and ring fi
 | Stroke from bottom left to top right | Maximize window |
 | Stroke from top right to bottom left | Unmaximize window |
 | Stroke left, stroke right | Move window to left half, right half |
+
+Every character is drawn in one stroke, without lifting your fingers. A downward stroke stands in for I, and a one-stroke X is ✗ (deny). If your handwriting isn't recognized well, go to Settings > Characters, click that character's cell, choose Train…, and draw it a few times the way you usually do. That shape will then be recognized as the character too. Agent symbols like ✓ can be trained as well; shapes too similar to another character aren't accepted.
 
 <details>
 <summary><b>Magic Mouse</b></summary>

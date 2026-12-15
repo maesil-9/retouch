@@ -6,6 +6,8 @@ public enum RetouchPaths {
     public static var home: URL { overrideHome ?? FileManager.default.homeDirectoryForCurrentUser }
     public static var support: URL { home.appendingPathComponent("Library/Application Support/Retouch", isDirectory: true) }
     public static var config: URL { support.appendingPathComponent("config.json") }
+    /// 문자 학습으로 저장한 내 글씨
+    public static var handwriting: URL { support.appendingPathComponent("handwriting.json") }
     public static var state: URL { support.appendingPathComponent("state", isDirectory: true) }
     /// 멈춤 상태. 코어가 죽어도 훅이 이것을 읽어 판단한다
     public static var freezeState: URL { state.appendingPathComponent("freeze.json") }
