@@ -2551,6 +2551,26 @@
         }
       }
     },
+    "계속하려면 트랙패드에 ✓를 그리거나 Touch ID를 쓰세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw ✓ on the trackpad or use Touch ID to resume"
+          }
+        }
+      }
+    },
+    "계속하려면 트랙패드에 ✓를 그리세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw ✓ on the trackpad to resume"
+          }
+        }
+      }
+    },
     "고급" : {
       "localizations" : {
         "en" : {
@@ -6599,22 +6619,12 @@
         }
       }
     },
-    "에이전트 멈춤 · %@ — 계속하려면 트랙패드에 ✓" : {
+    "에이전트 멈춤 · %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agents frozen · %@ — draw ✓ on the trackpad to resume"
-          }
-        }
-      }
-    },
-    "에이전트 멈춤 · %@ — 계속하려면 트랙패드에 ✓ 또는 Touch ID" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agents frozen · %@ — draw ✓ on the trackpad or use Touch ID to resume"
+            "value" : "Agents frozen · %@"
           }
         }
       }

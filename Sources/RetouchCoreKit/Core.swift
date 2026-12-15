@@ -709,7 +709,8 @@ public final class Core: NSObject {
         if n.kind == .waiting, approvals.has(where: { $0.agentPID == parent && $0.request.isPermissionRequest }) { return }
         haptic()
         overlays.showHUD(n.kind == .waiting ? String(localized: "\(name) · 사람을 기다립니다") : String(localized: "\(name) · 할 일을 마쳤습니다"),
-                         duration: 2.5)
+                         symbol: n.kind == .waiting ? "ellipsis.bubble.fill" : "checkmark.circle.fill",
+                         tone: n.kind == .waiting ? .permission : .done, duration: 2.5)
     }
 
     /// 맨 앞 앱이 이 에이전트의 조상(터미널, Claude 앱 등)인지

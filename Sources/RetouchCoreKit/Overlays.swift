@@ -49,37 +49,49 @@ final class Overlays {
     private var hudLabel: NSTextField?
     private var hudHide: DispatchWorkItem?
 
-    func showHUD(_ text: String, symbol: String? = nil, near cgPoint: CGPoint? = nil, duration: Double = 0.9) {
+    private var hudIcon: NSImageView?
+    private var hudSurface: SurfaceView?
+
+    /// 커서 옆 짧은 알림. symbol을 주면 종류 색 아이콘을 앞에 둔다
+    func showHUD(_ text: String, symbol: String? = nil, tone: PanelTone = .info, near cgPoint: CGPoint? = nil, duration: Double = 0.9) {
         guard !muted else { return }
         let p = appKitPoint(cgPoint ?? (CGEvent(source: nil)?.location ?? .zero))
         if hud == nil {
             let panel = OverlayPanel(frame: CGRect(x: 0, y: 0, width: 200, height: 40), level: Levels.hud)
-            let fx = NSVisualEffectView(frame: panel.contentView!.bounds)
-            fx.material = .hudWindow
-            fx.state = .active
-            fx.wantsLayer = true
-            fx.layer?.cornerRadius = 10
-            fx.autoresizingMask = [.width, .height]
+            panel.appearance = PanelKit.appearance
+            let root = PanelKit.surface(size: panel.contentView!.bounds.size, tone: .info, corner: 12, band: 0)
+            root.autoresizingMask = [.width, .height]
             let label = NSTextField(labelWithString: "")
             label.font = .systemFont(ofSize: 15, weight: .semibold)
-            label.textColor = .labelColor
-            label.alignment = .center
+            label.textColor = PanelKit.text
+            label.alignment = .left
             // 긴 알림은 여러 줄로 접는다
             label.usesSingleLineMode = false
             label.cell?.wraps = true
             label.cell?.isScrollable = false
             label.maximumNumberOfLines = 3
-            label.frame = fx.bounds.insetBy(dx: 12, dy: 9)
-            label.autoresizingMask = [.width, .height]
-            fx.addSubview(label)
-            panel.contentView?.addSubview(fx)
-            hud = panel; hudLabel = label
+            root.addSubview(label)
+            let icon = NSImageView(frame: .zero)
+            root.addSubview(icon)
+            panel.contentView?.addSubview(root)
+            hud = panel; hudLabel = label; hudIcon = icon
+            hudSurface = root.subviews.compactMap { $0 as? SurfaceView }.first
         }
-        guard let hud, let hudLabel else { return }
+        guard let hud, let hudLabel, let hudIcon else { return }
         hudLabel.stringValue = text
-        let fit = hudLabel.attributedStringValue.boundingRect(with: NSSize(width: 420 - 36, height: 200), options: [.usesLineFragmentOrigin])
-        let w = min(420, max(120, ceil(fit.width) + 36))
+        hudSurface?.tone = tone
+        hudSurface?.needsDisplay = true
+        let iconWidth: CGFloat = symbol == nil ? 0 : 28
+        if let symbol {
+            let cfg = NSImage.SymbolConfiguration(pointSize: 17, weight: .bold).applying(NSImage.SymbolConfiguration(paletteColors: [tone.color]))
+            hudIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(cfg)
+        }
+        hudIcon.isHidden = symbol == nil
+        let fit = hudLabel.attributedStringValue.boundingRect(with: NSSize(width: 420 - 36 - iconWidth, height: 200), options: [.usesLineFragmentOrigin])
+        let w = min(440, max(120, ceil(fit.width) + 36 + iconWidth))
         let h = max(40, ceil(fit.height) + 21)
+        hudLabel.frame = CGRect(x: 16 + iconWidth, y: (h - ceil(fit.height)) / 2 - 1, width: w - 32 - iconWidth, height: ceil(fit.height) + 2)
+        hudIcon.frame = CGRect(x: 14, y: (h - 22) / 2, width: 22, height: 22)
         var frame = CGRect(x: p.x + 18, y: p.y - 18 - h, width: w, height: h)
         if let s = screen(containing: p)?.visibleFrame {
             frame.origin.x = min(max(frame.minX, s.minX + 8), s.maxX - w - 8)
@@ -153,9 +165,9 @@ final class Overlays {
             let v = FreezeBorderView(frame: CGRect(origin: .zero, size: s.frame.size))
             v.screenFrame = s.frame
             v.marks = pointerMarks
-            v.text = touchID
-                ? String(localized: "에이전트 멈춤 · \(reason) — 계속하려면 트랙패드에 ✓ 또는 Touch ID")
-                : String(localized: "에이전트 멈춤 · \(reason) — 계속하려면 트랙패드에 ✓")
+            v.title = String(localized: "에이전트 멈춤 · \(reason)")
+            v.detail = touchID ? String(localized: "계속하려면 트랙패드에 ✓를 그리거나 Touch ID를 쓰세요")
+                               : String(localized: "계속하려면 트랙패드에 ✓를 그리세요")
             if s == main {
                 v.activityTitle = activityTitle
                 v.activity = activity.suffix(FreezeBorderView.maxActivity).map { item in
@@ -922,7 +934,8 @@ final class FreezeBorderView: NSView {
         var shown: Date
     }
 
-    var text = ""
+    var title = ""
+    var detail = ""
     var screenFrame = CGRect.zero
     var marks: [ShownMark] = []
     var activityTitle = ""
@@ -935,13 +948,25 @@ final class FreezeBorderView: NSView {
         path.lineWidth = 6
         NSColor.systemRed.withAlphaComponent(0.9).setStroke()
         path.stroke()
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: NSColor.white]
-        let s = NSAttributedString(string: text, attributes: attrs)
-        let size = s.size()
-        let box = CGRect(x: bounds.midX - size.width / 2 - 14, y: bounds.maxY - size.height - 34, width: size.width + 28, height: size.height + 12)
-        NSColor.systemRed.withAlphaComponent(0.92).setFill()
-        NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8).fill()
-        s.draw(at: CGPoint(x: box.minX + 14, y: box.minY + 6))
+        // 위쪽 가운데 띠: 멈춤 아이콘, 무엇 때문에 멈췄는지, 어떻게 계속하는지
+        let t = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 17, weight: .bold), .foregroundColor: NSColor.white])
+        let d = NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                                                                 .foregroundColor: NSColor.white.withAlphaComponent(0.9)])
+        let textWidth = max(t.size().width, d.size().width)
+        let box = CGRect(x: bounds.midX - (textWidth + 76) / 2, y: bounds.maxY - 34 - 62, width: textWidth + 76, height: 62)
+        let pill = NSBezierPath(roundedRect: box, xRadius: 16, yRadius: 16)
+        NSColor.systemRed.withAlphaComponent(0.94).setFill()
+        pill.fill()
+        NSColor.white.withAlphaComponent(0.25).setStroke()
+        pill.lineWidth = 1
+        pill.stroke()
+        let cfg = NSImage.SymbolConfiguration(pointSize: 26, weight: .bold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.systemRed, .white]))
+        if let icon = NSImage(systemSymbolName: "pause.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(cfg) {
+            icon.draw(in: CGRect(x: box.minX + 16, y: box.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height))
+        }
+        t.draw(at: CGPoint(x: box.minX + 58, y: box.midY + 2))
+        d.draw(at: CGPoint(x: box.minX + 58, y: box.midY - d.size().height - 3))
         drawActivity(below: box.minY - 14)
         drawMarks()
     }
@@ -1084,8 +1109,12 @@ final class FreezeBorderView: NSView {
         let rows = max(activity.count, 1)
         let height = 50 + CGFloat(rows) * rowH
         let card = CGRect(x: bounds.midX - width / 2, y: top - height, width: width, height: height)
-        NSColor.black.withAlphaComponent(0.78).setFill()
-        NSBezierPath(roundedRect: card, xRadius: 10, yRadius: 10).fill()
+        let cardPath = NSBezierPath(roundedRect: card, xRadius: 14, yRadius: 14)
+        NSColor.black.withAlphaComponent(0.72).setFill()
+        cardPath.fill()
+        NSColor.white.withAlphaComponent(0.12).setStroke()
+        cardPath.lineWidth = 1
+        cardPath.stroke()
         NSAttributedString(string: activityTitle, attributes: titleAttrs).draw(at: CGPoint(x: card.minX + 16, y: card.maxY - 30))
         // 세 칸을 같은 방식(줄 상자 아래쪽 기준)으로 그려야 글자 기준선이 맞는다
         func cell(_ text: String, _ attrs: [NSAttributedString.Key: Any], x: CGFloat, w: CGFloat, y: CGFloat) {
