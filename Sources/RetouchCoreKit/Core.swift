@@ -185,7 +185,7 @@ public final class Core: NSObject {
                                        autoExcept: self.config.agent.alwaysAskEnabled && !self.config.agent.alwaysAsk.isEmpty,
                                        onGrantToggle: grantable ? { [weak self] on in self?.approvals.setGrantChosen(on) } : nil,
                                        onAutoToggle: autoable ? { [weak self] on in self?.approvals.setAutoChosen(on) } : nil,
-                                       onDefer: deferrable ? { [weak self] in self?.approvals.deferToAgent() } : nil)
+                                       onDefer: deferrable ? { [weak self] in self?.deferToAgentWindow() } : nil)
             self.host.setContext { $0.approvalVisible = true }
             self.haptic()
         }
@@ -795,7 +795,7 @@ public final class Core: NSObject {
         }
     }
 
-    /// 에이전트가 도는 앱(터미널, Claude 앱 등)을 앞으로 가져온다. 사람이 제스처나 메뉴로 부른 때만
+    /// 에이전트가 도는 앱(터미널, Claude 앱 등)을 앞으로 가져온다. 사람이 제스처, 메뉴, 패널 단추로 부른 때만
     @discardableResult
     private func activateHost(of pid: pid_t) -> Bool {
         guard !options.dryRun else { return false }
@@ -806,6 +806,24 @@ public final class Core: NSObject {
             }
         }
         return false
+    }
+
+    /// 알림에 쓰는 에이전트 이름: 이름과 작업 폴더
+    private func agentLabel(_ pid: pid_t, name: String? = nil) -> String {
+        let n = name ?? waitingAgents[pid]?.name ?? mcpClients[pid] ?? String(localized: "에이전트")
+        let folder = waitingAgents[pid]?.folder ?? AgentProcesses.workingDirectory(pid).map(ApprovalContent.abbreviate)
+        return folder.map { "\(n) · \($0)" } ?? n
+    }
+
+    /// 승인 패널의 '에이전트 창에서 답하기': 패널을 내리고 그 에이전트의 창으로 간다
+    private func deferToAgentWindow() {
+        guard let first = approvals.deferToAgent().first else { return }
+        let label = agentLabel(first.pid, name: first.agent)
+        guard activateHost(of: first.pid) else {
+            overlays.showHUD(String(localized: "\(label)이(가) 도는 앱을 찾지 못했습니다"), symbol: "questionmark.app", tone: .info, duration: 2)
+            return
+        }
+        overlays.showHUD(String(localized: "에이전트 창에서 답하세요 · \(label)"), symbol: "arrow.up.forward.app.fill", tone: .permission, duration: 2)
     }
 
     /// 기다리는 에이전트의 앱으로 간다. pid가 없으면 가장 오래 사람을 기다린 에이전트, 없으면 가장 최근에 할 일을 마친 에이전트,

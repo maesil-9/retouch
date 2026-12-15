@@ -322,11 +322,14 @@ final class ApprovalQueue {
     }
 
     /// 사람이 패널에서 '에이전트 창에서 답하기'를 눌렀다. 에이전트의 권한 요청만 넘길 수 있다
-    func deferToAgent() {
+    /// 보이는 권한 확인을 에이전트 창으로 넘긴다. 넘긴 요청의 에이전트를 보인 차례대로 돌려준다
+    @discardableResult
+    func deferToAgent() -> [(pid: pid_t, agent: String)] {
         let permissions = shown.filter(\.request.isPermissionRequest)
-        guard !permissions.isEmpty else { return }
+        guard !permissions.isEmpty else { return [] }
         decide(permissions, HookReply(decision: .passthrough), how: .deferred)
         settle()
+        return permissions.map { ($0.agentPID, $0.agent) }
     }
 
     /// 보이는 것이든 줄에서 기다리는 것이든 조건에 맞는 요청이 있는지

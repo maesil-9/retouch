@@ -120,14 +120,15 @@ struct ApprovalQueueTests {
         let (q, box) = make()
         _ = q.submit(request(), agent: "a", agentPID: 10, matched: "m") { box.replies.append($0) }
         // 허용 목록의 요청은 넘길 수 없다
-        q.deferToAgent()
+        #expect(q.deferToAgent().isEmpty)
         #expect(box.replies.isEmpty && q.visible)
         q.deny()
         #expect(box.replies.map(\.decision) == [.deny])
         // 거부 직후 5초는 새 요청을 받지 않으므로 새 줄로 본다
         let (q2, box2) = make()
         _ = q2.submit(permission(), agent: "a", agentPID: 10, matched: "") { box2.replies.append($0) }
-        q2.deferToAgent()
+        // 넘긴 요청의 에이전트를 돌려주어 그 창으로 갈 수 있게 한다
+        #expect(q2.deferToAgent().map(\.pid) == [10])
         #expect(box2.replies.map(\.decision) == [.passthrough])
         #expect(!q2.visible)
     }
