@@ -141,7 +141,7 @@ public enum GestureCatalog {
     }()
 
     public static let agent: [GestureInfo] = [
-        .init(GestureIDs.palm, .agent, String(localized: "멈춰"), String(localized: "손바닥 전체로 트랙패드를 덮기"), "agent.freeze"),
+        .init(GestureIDs.palm, .agent, String(localized: "멈춰"), String(localized: "손바닥 전체로 트랙패드를 덮기. 내장 트랙패드는 손가락까지 편 손 전체로"), "agent.freeze"),
         .init(GestureIDs.check, .agent, String(localized: "계속, 승인"), String(localized: "그리기 자세로 체크 표시"), "agent.resume"),
         .init(GestureIDs.cross, .agent, String(localized: "거부"), String(localized: "X 그리기"), "agent.deny"),
         .init(GestureIDs.threeHold, .agent, String(localized: "이거"), String(localized: "커서를 대상 위에 두고 세 손가락으로 1.2초 누르기"), "agent.point"),

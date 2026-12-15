@@ -2632,6 +2632,36 @@
         }
       }
     },
+    "내장 트랙패드에서 '멈춰'에 필요한 접촉 수" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contacts needed for 'Freeze' on the built-in trackpad"
+          }
+        }
+      }
+    },
+    "내장 트랙패드에서 손 덮기를 '멈춰'로 인정하는 시간" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hand cover time to count as 'Freeze' on the built-in trackpad"
+          }
+        }
+      }
+    },
+    "내장 트랙패드에서 한 손으로 보는 접촉들의 최대 폭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widest contact spread counted as one hand on the built-in trackpad"
+          }
+        }
+      }
+    },
     "너그럽게" : {
       "localizations" : {
         "en" : {
@@ -4696,12 +4726,12 @@
         }
       }
     },
-    "손바닥 전체로 트랙패드를 덮기" : {
+    "손바닥 전체로 트랙패드를 덮기. 내장 트랙패드는 손가락까지 편 손 전체로" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cover the trackpad with your whole palm"
+            "value" : "Cover the trackpad with your whole palm. On the built-in trackpad, use your whole hand, fingers included"
           }
         }
       }

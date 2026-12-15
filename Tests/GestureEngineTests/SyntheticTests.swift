@@ -182,12 +182,79 @@ struct AgentGestureTests {
         #expect(run(frames(drag)).fired.isEmpty)
     }
 
-    @Test func palmFreezes() {
+    @Test func palmFreezesOnMagicTrackpad() {
         let palm = Finger(id: 1, down: 0.1, up: 0.8, from: Vec2(80, 50), size: 3.5, major: 30)
-        let r = run(frames([palm]))
+        let r = run(frames([palm], kind: .magicTrackpad))
         #expect(r.fired == [GestureIDs.palm])
         #expect(r.events.first?.phase == .began)
         #expect(r.hints.contains { $0.palmProvisional })
+    }
+
+    // 내장 트랙패드: 손가락까지 편 손 전체로 덮어야 멈춘다
+
+    /// 손바닥 아랫부분과 펴서 얹은 세 손가락
+    static func wholeHand(down: Double = 0.1, up: Double) -> [Finger] {
+        [Finger(id: 1, down: down, up: up, from: Vec2(75, 25), size: 3.5, major: 30),
+         Finger(id: 2, down: down, up: up, from: Vec2(55, 78)),
+         Finger(id: 3, down: down, up: up, from: Vec2(75, 85)),
+         Finger(id: 4, down: down, up: up, from: Vec2(95, 80))]
+    }
+
+    @Test func builtinWholeHandFreezes() throws {
+        let r = run(frames(Self.wholeHand(up: 1.0)))
+        #expect(r.fired == [GestureIDs.palm])
+        #expect(r.hints.contains { $0.palmProvisional })
+        // 손바닥으로 확인되고(50ms) palmCoverBuiltin(0.5초)이 지나야 확정된다
+        let fired = try #require(r.events.first { $0.phase == .fired })
+        #expect(fired.time >= 100 + 0.1 + 0.05 + Params().palmCoverBuiltin - 0.01)
+    }
+
+    @Test func builtinWholeHandTooShortDoesNotFreeze() {
+        let r = run(frames(Self.wholeHand(up: 0.55)))
+        #expect(!r.fired.contains(GestureIDs.palm))
+        #expect(r.events.contains { $0.gesture == GestureIDs.palm && $0.phase == .cancelled })
+    }
+
+    @Test func builtinSinglePalmDoesNotFreeze() {
+        // 타이핑하며 트랙패드에 얹힌 손바닥. 클릭도 버리지 않는다
+        let palm = Finger(id: 1, down: 0.1, up: 2.0, from: Vec2(80, 60), size: 3.5, major: 30)
+        let r = run(frames([palm]))
+        #expect(r.fired.isEmpty)
+        #expect(!r.hints.contains { $0.palmProvisional })
+    }
+
+    @Test func builtinTypingPalmsOnBothSidesDoNotFreeze() {
+        // 양쪽 끝에 얹은 두 손바닥과 엄지 둘: 접촉은 넷이지만 한 손 폭을 넘는다
+        let fs = [Finger(id: 1, down: 0.1, up: 2.0, from: Vec2(10, 75), size: 3.5, major: 30),
+                  Finger(id: 2, down: 0.1, up: 2.0, from: Vec2(150, 75), size: 3.5, major: 30),
+                  Finger(id: 3, down: 0.2, up: 2.0, from: Vec2(60, 92)),
+                  Finger(id: 4, down: 0.2, up: 2.0, from: Vec2(100, 92))]
+        let r = run(frames(fs))
+        #expect(!r.fired.contains(GestureIDs.palm))
+        #expect(!r.hints.contains { $0.palmProvisional })
+    }
+
+    @Test func builtinRestingHandDoesNotFreeze() {
+        // 손바닥 아랫부분과 두 손가락을 얹어 둔 채 쉬는 손
+        let fs = [Finger(id: 1, down: 0.1, up: 2.0, from: Vec2(75, 25), size: 3.5, major: 30),
+                  Finger(id: 2, down: 0.1, up: 2.0, from: Vec2(65, 70)),
+                  Finger(id: 3, down: 0.1, up: 2.0, from: Vec2(85, 72))]
+        #expect(!run(frames(fs)).fired.contains(GestureIDs.palm))
+    }
+
+    @Test func builtinPalmWithMovingFingersDoesNotFreeze() {
+        // 손바닥을 얹은 채 세 손가락으로 끄는 중
+        let fs = [Finger(id: 1, down: 0.1, up: 1.6, from: Vec2(75, 20), size: 3.5, major: 30)]
+            + [55, 75, 95].enumerated().map { i, x in
+                Finger(id: Int32(i + 2), down: 0.1, up: 1.6, from: Vec2(Float(x), 45), to: Vec2(Float(x), 90)) }
+        #expect(!run(frames(fs)).fired.contains(GestureIDs.palm))
+    }
+
+    @Test func builtinFourFingersWithThumbOnEdgeIsNotPalm() {
+        // 아래 가장자리에 엄지 밑동을 얹고 네 손가락을 길게 누르기
+        let fs = [Finger(id: 1, down: 0.1, up: 1.2, from: Vec2(80, 6), size: 3.5, major: 30)]
+            + [50, 70, 90, 110].enumerated().map { i, x in Finger(id: Int32(i + 2), down: 0.15, up: 1.2, from: Vec2(Float(x), 60)) }
+        #expect(!run(frames(fs)).fired.contains(GestureIDs.palm))
     }
 
     @Test func briefPalmLikeSpikeIsNotPalm() {
@@ -295,6 +362,8 @@ struct ParamsTests {
         #expect(easy.tapMax > p.tapMax)
         #expect(easy.slideMin < p.slideMin)
         #expect(easy.palmCover == p.palmCover)
+        #expect(easy.palmCoverBuiltin == p.palmCoverBuiltin)
+        #expect(easy.palmContactsBuiltin == p.palmContactsBuiltin)
         #expect(p.scaled(by: 10) == p.scaled(by: 2))
     }
 
@@ -332,7 +401,8 @@ struct HintTests {
     @Test func silentDeviceHintsExpire() {
         // Magic Trackpad에 손바닥을 얹은 채 연결이 끊기고, 내장 트랙패드로 계속 쓴다
         let mtp = DeviceID("trackpad-test")
-        let palm = frames([Finger(id: 1, down: 0, up: 5, from: Vec2(60, 30), size: 3.5, major: 24)], until: 0.2, device: mtp)
+        let palm = frames([Finger(id: 1, down: 0, up: 5, from: Vec2(60, 30), size: 3.5, major: 24)], kind: .magicTrackpad,
+                          until: 0.2, device: mtp)
         let builtin = frames([Finger(id: 7, down: 0, up: 0.3, from: Vec2(80, 50))], until: 0.6)
             .map { TouchFrame(device: $0.device, kind: $0.kind, time: $0.time + 0.5, surfaceMM: $0.surfaceMM, contacts: $0.contacts) }
         var c = EngineContext()

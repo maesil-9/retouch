@@ -282,38 +282,78 @@ final class FingerHold: Recognizer {
 
 // MARK: 멈춰 (손바닥)
 
-/// 손바닥 크기 접촉(가장자리 밖) 또는 다섯 개 이상의 접촉. 첫 프레임에 임시 멈춤, palmCover 유지되면 확정.
+/// 손으로 트랙패드를 덮으면 멈춘다. 덮는 첫 프레임부터 임시 멈춤(클릭 버리기), 정한 시간 동안 이어지면 확정.
+/// - Magic Trackpad: 손바닥 크기 접촉 하나, 또는 다섯 개 이상의 접촉이 palmCover 동안.
+/// - 내장 트랙패드: 키보드 바로 아래라 타이핑하는 손바닥과 쉬는 손이 자주 닿는다. 손가락까지 편 손 전체여야 한다.
+///   접촉 palmContactsBuiltin개 이상(그중 하나는 아래 가장자리 밖의 손바닥) 또는 가장자리 밖 접촉 다섯 개 이상,
+///   모두 한 손 폭(palmSpan) 안에 있고, 손가락이 stillTravel 넘게 움직이지 않은 채 palmCoverBuiltin 동안.
 final class Palm: Recognizer {
     let gestures = [GestureIDs.palm]
     let priority = 100
     private var since: Double?
     private var fired = false
+    /// 내장 트랙패드: 시간을 재기 시작할 때 손가락이 있던 자리
+    private var anchors: [Int32: Vec2] = [:]
+
+    /// 내장 트랙패드에서 덮는 동안 손가락이 움직여도 되는 거리(mm). 넘으면 시간을 다시 잰다 (손바닥을 얹은 채 세 손가락 끌기 등)
+    static let stillTravel: Float = 8
 
     func consume(_ f: TrackedFrame, _ ctx: EngineContext) -> RecognizerOutput {
         var out = RecognizerOutput()
         guard ctx.palmFreezeEnabled, f.kind.isTrackpad else { return out }
         let p = ctx.params
-        let palms = f.all.filter { $0.isPalm && !($0.inEdge && f.kind == .builtinTrackpad) }
-        let covering = !palms.isEmpty || f.all.count >= 5
+        let builtin = f.kind == .builtinTrackpad
+        let covering = builtin ? Self.handCovers(f, p) : Self.palmCovers(f)
         if covering {
             out.palmProvisional = !fired
             if since == nil {
                 since = f.time
+                anchors = [:]
                 out.fires.append(Fire(GestureIDs.palm, phase: .began, consumes: [], consumeClicks: true))
             }
-            if !fired, let s = since, f.time - s >= p.palmCover {
+            if builtin && !fired && fingersMoved(f) { since = f.time }
+            if !fired, let s = since, f.time - s >= (builtin ? p.palmCoverBuiltin : p.palmCover) {
                 fired = true
                 out.fires.append(Fire(GestureIDs.palm, consumes: f.all.map(\.id)))
             }
         } else {
             if since != nil && !fired { out.fires.append(Fire(GestureIDs.palm, phase: .cancelled, consumeClicks: false)) }
             since = nil
+            anchors = [:]
             if f.all.isEmpty { fired = false }
         }
         return out
     }
 
-    func reset() { since = nil; fired = false }
+    /// 손바닥이 아닌 접촉이 처음 본 자리에서 stillTravel 넘게 움직였으면 참. 그때 모든 자리를 새로 잡는다
+    private func fingersMoved(_ f: TrackedFrame) -> Bool {
+        var moved = false
+        for c in f.all where !c.isPalm {
+            if let a = anchors[c.id] {
+                if simdLength(c.posMM - a) > Self.stillTravel { moved = true }
+            } else {
+                anchors[c.id] = c.posMM
+            }
+        }
+        if moved {
+            for c in f.all where !c.isPalm { anchors[c.id] = c.posMM }
+        }
+        return moved
+    }
+
+    static func palmCovers(_ f: TrackedFrame) -> Bool {
+        f.all.contains(where: \.isPalm) || f.all.count >= 5
+    }
+
+    static func handCovers(_ f: TrackedFrame, _ p: Params) -> Bool {
+        // 아래 가장자리에 얹은 엄지나 손바닥은 손바닥으로도, 다섯 접촉으로도 치지 않는다 (네 손가락 길게 누르기와 겹치지 않게)
+        let upper = f.all.filter { !$0.inEdge }
+        let hand = upper.count >= 5 || (f.all.count >= p.palmContactsBuiltin && upper.contains(where: \.isPalm))
+        guard hand, let minX = f.all.map(\.posMM.x).min(), let maxX = f.all.map(\.posMM.x).max() else { return false }
+        return maxX - minX <= p.palmSpan
+    }
+
+    func reset() { since = nil; fired = false; anchors = [:] }
 }
 
 // MARK: 그리기 (문자, 획, ✓ ✗ ?)

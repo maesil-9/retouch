@@ -79,7 +79,7 @@ Step in on an AI agent from the trackpad while it works, whether it's a computer
 | Draw ? | **Ask.** Brings the agent app to the front |
 | Hold four fingers down for 0.5 seconds | **Watch.** Shows the agent's cursor trail and steps on screen |
 
-You can freeze from anywhere: your palm, the menu, the keyboard shortcut, or the command line. Only a ✓ drawn on the trackpad by a person, or Touch ID, can resume. Clicks or keystrokes synthesized by an agent cannot.
+You can freeze from anywhere: your palm, the menu, the keyboard shortcut, or the command line. A MacBook's built-in trackpad sits right below the keyboard, where resting palms land while you type, so there a palm alone doesn't freeze: cover it with your whole hand, fingers included, for 0.5 seconds. Only a ✓ drawn on the trackpad by a person, or Touch ID, can resume. Clicks or keystrokes synthesized by an agent cannot.
 
 When frozen, the screen shows what the agent has done since the last resume (tool calls, clicks, keystrokes). For 10 seconds it also marks where the agent last clicked (orange ring) and where it moved the pointer afterward without clicking (dashed green ring), so you can tell at a glance whether it already clicked or was stopped before clicking.
 

@@ -206,6 +206,11 @@ struct ParamField: Identifiable {
         ParamField(id: id, label: label, unit: unit, get: { Double($0[keyPath: kp]) }, set: { $0[keyPath: kp] = Float($1) }, step: 0.5)
     }
 
+    static func count(_ id: String, _ label: String, _ kp: WritableKeyPath<Params, Int>) -> ParamField {
+        ParamField(id: id, label: label, unit: "", get: { Double($0[keyPath: kp]) },
+                   set: { $0[keyPath: kp] = Int($1.rounded()) }, step: 1)
+    }
+
     static let all: [ParamField] = [
         .ms("fixStill", String(localized: "고정 손가락으로 인정하는 최소 정지 시간"), \.fixStill),
         .mm("fixDrift", String(localized: "고정 손가락이 움직여도 되는 범위"), \.fixDrift),
@@ -217,6 +222,9 @@ struct ParamField: Identifiable {
         .ms("pointHold", String(localized: "세 손가락 길게 누르기로 인정하는 시간 (이거)"), \.pointHold),
         .ms("holdMin", String(localized: "네 손가락 길게 누르기로 인정하는 시간 (지켜보기)"), \.holdMin),
         .ms("palmCover", String(localized: "손바닥 덮기를 '멈춰'로 인정하는 시간"), \.palmCover),
+        .ms("palmCoverBuiltin", String(localized: "내장 트랙패드에서 손 덮기를 '멈춰'로 인정하는 시간"), \.palmCoverBuiltin),
+        .count("palmContactsBuiltin", String(localized: "내장 트랙패드에서 '멈춰'에 필요한 접촉 수"), \.palmContactsBuiltin),
+        .mm("palmSpan", String(localized: "내장 트랙패드에서 한 손으로 보는 접촉들의 최대 폭"), \.palmSpan),
         .mm("edgeZone", String(localized: "손바닥으로 보고 무시하는 가장자리 폭 (기본값)"), \.edgeZone),
         .ms("gateHold", String(localized: "탭 클릭을 붙잡아 둘 수 있는 최대 시간"), \.gateHold),
         .ms("pressHold", String(localized: "누르기로 시작하는 제스처에서 누름을 붙잡는 최대 시간"), \.pressHold),
