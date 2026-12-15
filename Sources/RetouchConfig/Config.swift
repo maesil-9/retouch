@@ -178,6 +178,8 @@ public struct AgentSettings: Codable, Sendable, Equatable {
 public struct AgentAssistSettings: Codable, Sendable, Equatable {
     /// 에이전트가 사람의 입력이나 허락을 기다리면 알린다 (트랙패드 진동, 화면 알림, 메뉴 막대 표시)
     public var notifyWaiting = true
+    /// 사람을 기다린 지 이만큼(분) 지나도 그 에이전트로 가지 않았으면 한 번 더 알린다. 0이면 끔
+    public var remindWaitingMinutes = 5
     /// 에이전트가 할 일을 마치면 알린다
     public var notifyDone = true
     /// 물어보기를 에이전트 앱 대신 실행 중인 Claude Code 세션으로 보낸다 (채널)

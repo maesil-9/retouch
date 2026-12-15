@@ -43,4 +43,11 @@ struct AgentTour {
         return (stops[0], 1, stops.count)
     }
 
+    /// 오래 사람을 기다린 에이전트 가운데 아직 다시 알리지 않은 것 (가장 오래 기다린 것). reminded는 다시 알린 기다림의 시작 시각
+    static func dueReminder(_ waiting: [WaitingAgent], reminded: [pid_t: Date], minutes: Int, now: Date) -> WaitingAgent? {
+        guard minutes > 0 else { return nil }
+        return waiting.filter {
+            $0.kind == .waiting && reminded[pid_t($0.id)] != $0.since && now.timeIntervalSince($0.since) >= TimeInterval(minutes * 60)
+        }.min { $0.since < $1.since }
+    }
 }

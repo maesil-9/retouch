@@ -98,6 +98,8 @@ public final class Core: NSObject {
     private var freezeMove: (CGPoint, Double)?
     /// 사람을 기다리는 에이전트 (훅을 부른 부모 PID)
     private var waitingAgents: [pid_t: WaitingAgent] = [:]
+    /// 다시 알린 기다림: 에이전트 → 그 기다림의 시작 시각
+    private var reminded: [pid_t: Date] = [:]
     private var tour = AgentTour()
     /// 에이전트마다 마지막 도구 호출 시각
     private var agentLastHook: [pid_t: Date] = [:]
@@ -863,6 +865,21 @@ public final class Core: NSObject {
         }
     }
 
+    /// 사람을 오래 기다린 에이전트를 한 번 더 알린다. 멈춘 동안에는 미루고, 승인 패널에 그 에이전트의 요청이 떠 있으면 알리지 않는다
+    private func remindWaiting() {
+        reminded = reminded.filter { waitingAgents[$0.key]?.since == $0.value }
+        guard !options.dryRun, !freezeState.frozen,
+              let w = AgentTour.dueReminder(Array(waitingAgents.values), reminded: reminded,
+                                            minutes: config.agentAssist.remindWaitingMinutes, now: Date()) else { return }
+        let pid = pid_t(w.id)
+        reminded[pid] = w.since
+        if approvals.has(where: { $0.agentPID == pid && $0.request.isPermissionRequest }) { return }
+        haptic()
+        let minutes = Int(Date().timeIntervalSince(w.since) / 60)
+        overlays.showHUD(String(localized: "\(agentLabel(pid)) · \(minutes)분째 사람을 기다립니다"), symbol: "ellipsis.bubble.fill",
+                         tone: .permission, duration: 3)
+    }
+
     private func toggleWatch() {
         guard config.agent.watchOverlay else { return }
         if overlays.watching {
@@ -1276,6 +1293,7 @@ public final class Core: NSObject {
         }
         if !axTrusted && AXIsProcessTrusted() { axTrusted = true }
         pruneWaiting()
+        remindWaiting()
         if approvals.autoUntil != nil && approvals.activeAuto() == nil { autoApproveEnded(why: "시간이 다 됨") }
         tick += 1
         // 시스템의 '탭하여 클릭하기'가 바뀌었을 수 있다

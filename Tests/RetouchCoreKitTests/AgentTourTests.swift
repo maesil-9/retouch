@@ -52,4 +52,14 @@ struct AgentTourTests {
         #expect(empty.next(waiting: [], fallback: 7, now: t0, alive: { _ in false }) == nil)
     }
 
+    @Test func remindsOnceAfterTheChosenMinutes() {
+        let old = w(1, .waiting, ago: 6 * 60), fresh = w(2, .waiting, ago: 60), done = w(3, .done, ago: 20 * 60)
+        #expect(AgentTour.dueReminder([old, fresh, done], reminded: [:], minutes: 5, now: t0)?.id == 1)
+        #expect(AgentTour.dueReminder([old, fresh, done], reminded: [1: old.since], minutes: 5, now: t0) == nil)
+        // 다시 기다리기 시작하면 (시작 시각이 바뀌면) 다시 알릴 수 있다
+        #expect(AgentTour.dueReminder([old], reminded: [1: old.since.addingTimeInterval(-600)], minutes: 5, now: t0)?.id == 1)
+        #expect(AgentTour.dueReminder([old], reminded: [:], minutes: 0, now: t0) == nil)
+        #expect(AgentTour.dueReminder([old], reminded: [:], minutes: 10, now: t0) == nil)
+    }
+
 }

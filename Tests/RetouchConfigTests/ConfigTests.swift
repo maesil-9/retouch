@@ -262,6 +262,8 @@ struct AgentSettingsUpgradeTests {
         let c = try RetouchConfiguration.decode(Data(#"{"agentAssist":{"askViaChannel":true}}"#.utf8))
         #expect(c.agentAssist.askViaChannel)
         #expect(c.agentAssist.notifyWaiting && c.agentAssist.notifyDone)
+        // 이 설정이 없던 때의 파일도 기본값(5분)으로 읽힌다
+        #expect(c.agentAssist.remindWaitingMinutes == 5)
         var d = RetouchConfiguration()
         d.agent.approvalGrantMinutes = 30
         d.agentAssist.notifyDone = false

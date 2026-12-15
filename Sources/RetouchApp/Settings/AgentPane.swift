@@ -586,9 +586,14 @@ private struct AgentNotifySection: View {
         @Bindable var state = state
         Section {
             Toggle("에이전트가 사람을 기다릴 때", isOn: $state.config.agentAssist.notifyWaiting)
+            Picker("계속 기다리면 다시 알리기", selection: $state.config.agentAssist.remindWaitingMinutes) {
+                Text("끔").tag(0)
+                ForEach([3, 5, 10, 15], id: \.self) { m in Text("\(m)분 뒤").tag(m) }
+            }
+            .disabled(!state.config.agentAssist.notifyWaiting)
             Toggle("에이전트가 할 일을 마쳤을 때", isOn: $state.config.agentAssist.notifyDone)
         } header: {
-            InfoHeader("알림", info: "트랙패드 진동(손가락이 트랙패드에 닿아 있을 때), 커서 옆 알림, 메뉴 막대 아이콘으로 알립니다. 그 에이전트가 도는 앱(터미널 등)을 보고 있을 때는 알리지 않고, 그 앱으로 가면 메뉴 막대 표시가 사라집니다. 연결한 에이전트의 훅으로 알 수 있을 때만 알립니다.")
+            InfoHeader("알림", info: "트랙패드 진동(손가락이 트랙패드에 닿아 있을 때), 커서 옆 알림, 메뉴 막대 아이콘으로 알립니다. 그 에이전트가 도는 앱(터미널 등)을 보고 있을 때는 알리지 않고, 그 앱으로 가면 메뉴 막대 표시가 사라집니다. 연결한 에이전트의 훅으로 알 수 있을 때만 알립니다.\n\n다시 알리기: 정한 시간이 지나도 그 에이전트로 가지 않았으면 한 번 더 알립니다.\n\n에이전트로 가기: 메뉴에서 기다리는 에이전트를 누르거나 '기다리는 에이전트로 가기'(기본은 A 그리기)를 쓰면 그 에이전트가 도는 앱으로 갑니다. 그 앱의 창 제목에 작업 폴더 이름이 든 창이 하나뿐이면 그 창을 맨 앞에 둡니다. 잇달아 쓰면 기다리는 다음 에이전트로 갑니다.")
         }
     }
 }
