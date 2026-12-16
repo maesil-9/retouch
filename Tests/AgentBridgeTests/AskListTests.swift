@@ -13,7 +13,7 @@ import Testing
     @Test func bashMatchesAnywhereInTheCommand() {
         let list = AskList(patterns: ["Bash(git push:*)"])
         for cmd in ["git push", "git push origin main", "cd repo && git push", "sudo git push --force", "bash -c 'git push'",
-                    "git  push", "git \\\n  push", "x=$(git push)", "/usr/bin/git push", "true;git push|cat"] {
+                    "git  push", "git \\\n  push", "x=$(git push)", "/usr/bin/git push", "true;git push|cat", "\\git push"] {
             #expect(list.match(toolName: "Bash", toolInputJSON: bash(cmd), cwd: "/w") == "Bash(git push:*)", "\(cmd)")
         }
         for cmd in ["git pushx", "git status", "git-push-helper", "agit push"] {
@@ -25,7 +25,7 @@ import Testing
 
     @Test func rmMatchesTheCommandNotTheLetters() {
         let list = AskList(patterns: ["Bash(rm:*)"])
-        for cmd in ["rm a.txt", "rm -rf build", "cd /tmp && rm -r x", "find . -name x | xargs rm"] {
+        for cmd in ["rm a.txt", "rm -rf build", "cd /tmp && rm -r x", "find . -name x | xargs rm", "\\rm -rf build", "rm$X build"] {
             #expect(list.match(toolName: "Bash", toolInputJSON: bash(cmd), cwd: "/w") != nil, "\(cmd)")
         }
         for cmd in ["rmdir x", "cat notes/rm-list", "npm run format", "echo farm"] {

@@ -100,7 +100,7 @@ public struct AllowList: Sendable {
     }
 
     /// 명령에 구절이 단어로 나오는지. 공백 여러 개와 줄 이음(\ 줄바꿈)은 하나의 공백으로 본다.
-    /// 앞뒤가 공백, 셸 기호, 따옴표, 괄호, 경로 구분자(앞쪽만)면 단어로 본다. 따옴표 안의 글도 맞으므로 지나치게 맞을 수는 있다
+    /// 앞뒤가 공백, 셸 기호, 따옴표, 괄호, 경로 구분자와 \(앞쪽만), $(뒤쪽만)면 단어로 본다. 따옴표 안의 글도 맞으므로 지나치게 맞을 수는 있다
     static func mentions(_ command: String, _ phrase: String) -> Bool {
         func collapse(_ s: String) -> String {
             s.replacingOccurrences(of: "\\\n", with: " ")
@@ -109,8 +109,8 @@ public struct AllowList: Sendable {
         }
         let c = collapse(command), p = collapse(phrase)
         guard !p.isEmpty else { return false }
-        let left = Set(" ;&|()`'\"$<>{}/=")
-        let right = Set(" ;&|()`'\"<>}")
+        let left = Set(" ;&|()`'\"$<>{}/=\\")
+        let right = Set(" ;&|()`'\"<>}$")
         var from = c.startIndex
         while from < c.endIndex, let r = c.range(of: p, range: from..<c.endIndex) {
             let okLeft = r.lowerBound == c.startIndex || left.contains(c[c.index(before: r.lowerBound)])
