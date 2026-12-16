@@ -66,8 +66,13 @@ public struct AllowList: Sendable {
             case .tools(let names):
                 return names.contains(toolName)
             case .bashMentions(let phrase):
-                guard toolName == "Bash", let c = input?["command"] as? String else { return false }
-                return AllowList.mentions(c, phrase)
+                guard toolName == "Bash", let c = input?["command"] as? String, AllowList.mentions(c, phrase) else { return false }
+                // rm처럼 지우는 명령은 지울 대상이 모두 임시 폴더 안이면 묻지 않는다. 명령마다 작업 폴더(workdir)를 주는 에이전트도 있다
+                if let first = phrase.split(separator: " ").first.map(String.init), TempDelete.commands.contains(first),
+                   TempDelete.onlyTemp(c, name: first, cwd: input?["workdir"] as? String ?? cwd) {
+                    return false
+                }
+                return true
             case .mcpServer(let prefix):
                 return toolName.hasPrefix(prefix) && toolName.count > prefix.count
             case .bashExact(let cmd):
@@ -101,24 +106,33 @@ public struct AllowList: Sendable {
 
     /// 명령에 구절이 단어로 나오는지. 공백 여러 개와 줄 이음(\ 줄바꿈)은 하나의 공백으로 본다.
     /// 앞뒤가 공백, 셸 기호, 따옴표, 괄호, 경로 구분자와 \(앞쪽만), $(뒤쪽만)면 단어로 본다. 따옴표 안의 글도 맞으므로 지나치게 맞을 수는 있다
-    static func mentions(_ command: String, _ phrase: String) -> Bool {
+    static func mentions(_ command: String, _ phrase: String) -> Bool { mentionCount(command, phrase, first: true) > 0 }
+
+    /// 명령에 구절이 단어로 나오는 횟수 (first가 참이면 하나 찾으면 멈춘다)
+    static func mentionCount(_ command: String, _ phrase: String, first: Bool = false) -> Int {
         func collapse(_ s: String) -> String {
             s.replacingOccurrences(of: "\\\n", with: " ")
                 .split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" })
                 .joined(separator: " ")
         }
         let c = collapse(command), p = collapse(phrase)
-        guard !p.isEmpty else { return false }
+        guard !p.isEmpty else { return 0 }
         let left = Set(" ;&|()`'\"$<>{}/=\\")
         let right = Set(" ;&|()`'\"<>}$")
         var from = c.startIndex
+        var count = 0
         while from < c.endIndex, let r = c.range(of: p, range: from..<c.endIndex) {
             let okLeft = r.lowerBound == c.startIndex || left.contains(c[c.index(before: r.lowerBound)])
             let okRight = r.upperBound == c.endIndex || right.contains(c[r.upperBound])
-            if okLeft && okRight { return true }
-            from = c.index(after: r.lowerBound)
+            if okLeft && okRight {
+                count += 1
+                if first { break }
+                from = r.upperBound
+            } else {
+                from = c.index(after: r.lowerBound)
+            }
         }
-        return false
+        return count
     }
 
     static func hasShellControl(_ s: String) -> Bool {
@@ -285,6 +299,7 @@ public struct AllowList: Sendable {
 /// - `Edit(…)`과 `Write(…)`: 파일을 바꾸는 도구(Edit, MultiEdit, Write, NotebookEdit) 모두. `Read(…)`는 읽기만.
 ///   경로 규칙은 허용 목록과 같고, `~/**`처럼 넓은 경로도 받는다.
 /// - 나머지(WebFetch, MCP 도구)는 허용 목록과 같다. 컴퓨터 유즈 도구도 적을 수 있다.
+/// - 지우는 명령(`Bash(rm:*)`, `Bash(rmdir:*)`, `Bash(unlink:*)`)은 지울 대상이 모두 임시 폴더 안이면 맞지 않는다 (`TempDelete`).
 ///
 /// 명령을 다르게 적으면(옵션 순서를 바꾸거나 따옴표로 쪼개면) 놓칠 수 있다. 막는 장치가 아니라 자동 승인을 거르는 체다.
 public struct AskList: Sendable {

@@ -25,7 +25,7 @@ import Testing
 
     @Test func rmMatchesTheCommandNotTheLetters() {
         let list = AskList(patterns: ["Bash(rm:*)"])
-        for cmd in ["rm a.txt", "rm -rf build", "cd /tmp && rm -r x", "find . -name x | xargs rm", "\\rm -rf build", "rm$X build"] {
+        for cmd in ["rm a.txt", "rm -rf build", "cd build && rm -r x", "find . -name x | xargs rm", "\\rm -rf build", "rm$X build"] {
             #expect(list.match(toolName: "Bash", toolInputJSON: bash(cmd), cwd: "/w") != nil, "\(cmd)")
         }
         for cmd in ["rmdir x", "cat notes/rm-list", "npm run format", "echo farm"] {
