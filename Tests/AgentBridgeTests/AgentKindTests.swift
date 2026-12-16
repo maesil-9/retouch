@@ -80,6 +80,9 @@ import Testing
         #expect(r.toolName == "Bash")
         #expect(r.toolInputJSON == #"{"command":"rm -rf build"}"#)
         #expect(r.sessionID == "a1")
+        // 명령의 작업 폴더는 args의 Cwd다
+        let d = try parse(#"{"cwd":"/g","toolCall":{"name":"run_command","args":{"CommandLine":"ls","Cwd":"/g/sub"}}}"#, .antigravity)
+        #expect(d.cwd == "/g/sub")
         let w = try parse(#"{"toolCall":{"name":"write_file","args":{"TargetFile":"/g/a"}}}"#, .antigravity)
         #expect(w.toolName == "write_file")
         #expect(throws: HookInputError.self) { try parse(#"{"toolCall":{}}"#, .antigravity) }

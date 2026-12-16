@@ -175,6 +175,8 @@ public enum HookInput {
             session = v["conversationId"]?.stringValue
             if cwd == nil { cwd = v["workspacePaths"]?.elements?.first?.stringValue }
             if tool == "run_command", let cmd = input?["CommandLine"]?.stringValue {
+                // 명령마다 작업 폴더(Cwd)를 따로 준다
+                if let dir = input?["Cwd"]?.stringValue, !dir.isEmpty { cwd = dir }
                 tool = "Bash"
                 input = .object([JSONMember("command", .string(cmd))])
             }
