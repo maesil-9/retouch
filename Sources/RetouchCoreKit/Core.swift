@@ -1218,10 +1218,13 @@ public final class Core: NSObject {
         ensureMenuApp()
     }
 
-    /// 메뉴 막대 앱이 떠 있는지. 코어도 Retouch.app 안의 NSApplication이라 LaunchServices에 같은 번들 ID로 올라 있다.
-    /// 번들 ID만 보면 코어 자신이 잡혀, 로그인할 때나 메뉴 막대 앱이 죽었을 때 다시 띄우지 않았다 (1.0.2)
+    /// 메뉴 막대 앱이 떠 있는지. 먼저 메뉴 막대 앱이 쥐는 잠금 파일의 PID를 본다. 오래 도는 코어 안에서는 앱이 한꺼번에
+    /// 켜지고 꺼질 때 실행 중인 앱 목록이 메뉴 막대 앱을 빠뜨려서, 떠 있는데도 새로 띄우곤 했다 (1.0.11까지).
+    /// 목록은 잠금을 모르는 앞 버전의 메뉴 막대 앱을 위해 함께 본다.
+    /// 코어도 Retouch.app 안의 NSApplication이라 같은 번들 ID로 올라 있으므로 실행 파일 이름으로 가른다 (1.0.2)
     var menuAppRunning: Bool {
-        NSRunningApplication.runningApplications(withBundleIdentifier: RetouchIPC.menuAppBundleID).contains {
+        if MenuAppLock.holderAlive() { return true }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: RetouchIPC.menuAppBundleID).contains {
             $0.processIdentifier != getpid() && !$0.isTerminated
                 && $0.executableURL?.lastPathComponent == RetouchIPC.menuAppExecutable
         }

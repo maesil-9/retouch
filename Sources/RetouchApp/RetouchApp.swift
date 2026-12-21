@@ -12,6 +12,7 @@ struct RetouchMenuBarApp: App {
 
     init() {
         Snapshot.prepareHome()
+        if !Snapshot.active { SingleInstance.claim() }
     }
 
     var body: some Scene {
@@ -33,6 +34,28 @@ struct RetouchMenuBarApp: App {
                 Button("Retouch 끄기") { AppState.shared.quitRetouch() }
                     .keyboardShortcut("q", modifiers: .command)
             }
+        }
+    }
+}
+
+/// 메뉴 막대 앱은 하나만 뜬다. 다른 메뉴 막대 앱이 이미 떠 있으면 메뉴 막대 아이콘을 만들기 전에 끝나고,
+/// 사람이 연 것이면 떠 있는 앱에 설정 창을 열게 한다
+enum SingleInstance {
+    nonisolated(unsafe) private static var lockFD: Int32 = -1
+
+    static func claim() {
+        // 언어를 바꾸려고 다시 시작할 때는 앞의 앱이 아직 끝나는 중일 수 있어 3초까지 기다린다
+        switch MenuAppLock.acquire(wait: 3) {
+        case .acquired(let fd):
+            lockFD = fd
+        case .unavailable:
+            NSLog("Retouch: 메뉴 막대 앱 잠금 파일을 열 수 없어 잠금 없이 뜸")
+        case .heldByAnother:
+            if !CommandLine.arguments.contains("--background") {
+                DistributedNotificationCenter.default().postNotificationName(
+                    .init(RetouchIPC.showSettingsNotification), object: nil, userInfo: nil, deliverImmediately: true)
+            }
+            exit(0)
         }
     }
 }
