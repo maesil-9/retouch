@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import GestureEngine
+import os
 import RetouchIPC
 
 /// 코어가 직접 그리는 화면 요소. 앱(메뉴 막대)이 죽어 있어도 보인다.
@@ -21,6 +22,11 @@ final class OverlayPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    /// 다시 쓰는 패널이 모든 공간에 들지 못하고 지금 보이지 않는 공간 하나에 묶였는가.
+    /// 이렇게 되면 앞으로 불러도 다른 공간과 전체 화면 앱 위에서는 보이지 않고, collectionBehavior를 다시 줘도 풀리지 않는다.
+    /// 새로 만든 창은 모든 공간에 든다. 오래 돈 코어에서 궤적 창이 전체 화면 공간 하나에 묶인 적이 있으나 계기는 찾지 못했다
+    var stuckOnOtherSpace: Bool { !isOnActiveSpace }
 }
 
 enum Levels {
@@ -44,6 +50,7 @@ func screen(containing p: CGPoint) -> NSScreen? {
 final class Overlays {
     /// 관찰만 모드: 아무것도 그리지 않는다
     var muted = false
+    private let log = Logger(subsystem: "local.retouch", category: "overlays")
 
     // MARK: HUD
 
@@ -58,6 +65,12 @@ final class Overlays {
     func showHUD(_ text: String, symbol: String? = nil, tone: PanelTone = .info, near cgPoint: CGPoint? = nil, duration: Double = 0.9) {
         guard !muted else { return }
         let p = appKitPoint(cgPoint ?? (CGEvent(source: nil)?.location ?? .zero))
+        if let old = hud, old.stuckOnOtherSpace {
+            log.notice("알림 창이 다른 공간에 묶여 새로 만듦")
+            hudHide?.cancel()
+            old.orderOut(nil)
+            hud = nil; hudLabel = nil; hudIcon = nil; hudSurface = nil
+        }
         if hud == nil {
             let panel = OverlayPanel(frame: CGRect(x: 0, y: 0, width: 200, height: 40), level: Levels.hud)
             panel.appearance = PanelKit.appearance
@@ -123,6 +136,11 @@ final class Overlays {
         guard !muted else { return }
         let p = appKitPoint(cgPoint)
         guard let s = screen(containing: p) else { return }
+        if let old = trail, old.stuckOnOtherSpace {
+            log.notice("궤적 창이 다른 공간에 묶여 새로 만듦")
+            old.orderOut(nil)
+            trail = nil; trailView = nil
+        }
         if trail == nil {
             let panel = OverlayPanel(frame: s.frame, level: Levels.trail)
             let v = TrailView(frame: CGRect(origin: .zero, size: s.frame.size))
