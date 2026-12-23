@@ -3,10 +3,10 @@
 #   scripts/build-app.sh                      개발 빌드 (이 맥의 아키텍처, Apple Development 서명)
 #   UNIVERSAL=1 scripts/build-app.sh          배포용 (arm64 + x86_64)
 #   IDENTITY="Developer ID Application: …"    서명 인증서를 직접 고를 때 (IDENTITY=- 는 임시 서명)
-#   VERSION=1.0.12 BUILD=17                   번들 버전
+#   VERSION=1.0.13 BUILD=18                   번들 버전
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${VERSION:-1.0.12}"
+VERSION="${VERSION:-1.0.13}"
 BUILD="${BUILD:-$(date +%Y%m%d%H%M)}"
 OUT=build
 APP="$OUT/Retouch.app"
