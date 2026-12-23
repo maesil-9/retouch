@@ -27,6 +27,8 @@ enum Levels {
     static let hud = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.popUpMenuWindow)) + 1)
     static let border = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))
     static let approval = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
+    /// 그리기 궤적. 승인 창 위에서 ✓를 그려도 보이도록 승인 창과 멈춤 테두리보다 위에 둔다. 마우스를 받지 않아 아래 단추를 가리지 않는다
+    static let trail = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 2)
 }
 
 /// 전역 좌표 변환: CGEvent(왼쪽 위 원점) → AppKit(왼쪽 아래 원점)
@@ -122,7 +124,7 @@ final class Overlays {
         let p = appKitPoint(cgPoint)
         guard let s = screen(containing: p) else { return }
         if trail == nil {
-            let panel = OverlayPanel(frame: s.frame, level: Levels.hud)
+            let panel = OverlayPanel(frame: s.frame, level: Levels.trail)
             let v = TrailView(frame: CGRect(origin: .zero, size: s.frame.size))
             v.autoresizingMask = [.width, .height]
             panel.contentView?.addSubview(v)
