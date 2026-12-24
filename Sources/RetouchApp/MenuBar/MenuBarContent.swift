@@ -170,6 +170,15 @@ struct MenuBarContent: View {
             if let until = state.status?.autoApproveUntil {
                 Text("자동 승인 중 (\(Fmt.time(until))까지)")
                 Button("자동 승인 끝내기") { state.stopAutoApprove() }
+            } else if !state.isFrozen, state.config.agent.safetyEnabled, state.status?.pendingApproval == nil,
+                      !state.autoApproveStartChoices.isEmpty {
+                // 고르면 화면 가운데 확인 패널이 뜨고, 트랙패드 ✓를 그려야 켜진다
+                Menu("자동 승인 켜기") {
+                    ForEach(state.autoApproveStartChoices, id: \.self) { m in
+                        Button(Fmt.duration(minutes: m)) { state.startAutoApprove(minutes: m) }
+                    }
+                }
+                .disabled(!state.coreReachable)
             }
             if let p = state.status?.pendingApproval {
                 if let n = p.count, n > 1 {

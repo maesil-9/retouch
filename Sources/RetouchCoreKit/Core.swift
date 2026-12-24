@@ -175,6 +175,11 @@ public final class Core: NSObject {
 
         approvals.onShow = { [weak self] _ in
             guard let self else { return }
+            // 메뉴에서 고른 자동 승인 켜기는 거둔다. 승인 패널의 '자동 승인' 상자로 켤 수 있다
+            if self.approvals.cancelAutoOffer() {
+                self.overlays.hideAutoOffer()
+                self.note("자동 승인 켜기 확인을 거둠: 승인 요청이 옴")
+            }
             let items = self.approvals.shown
             // 상자는 합성 클릭을 버리는 이벤트 탭이 돌 때만 둔다
             let clickable = self.gate.isRunning && !self.options.dryRun
@@ -426,8 +431,8 @@ public final class Core: NSObject {
             overlays.endTrail(accepted: ok)
             return
         }
-        // 승인 패널이 떠 있으면 ✓와 비슷한 획의 원래 동작을 꺼 둔다
-        let excluded: Set<String> = approvals.visible ? ["char.V", "stroke.slashUp", "char.L"] : []
+        // 승인 패널이나 자동 승인 켜기 확인 패널이 떠 있으면 ✓와 비슷한 획의 원래 동작을 꺼 둔다
+        let excluded: Set<String> = approvals.visible || approvals.autoOfferPending() ? ["char.V", "stroke.slashUp", "char.L"] : []
         let r = recognizer.recognize(e.stroke, drawing: config.drawing, excluded: excluded)
         if config.advanced.debugLogging { saveStroke(e, r) }
         guard let r, r.accepted else {
@@ -486,6 +491,18 @@ public final class Core: NSObject {
                 }
             } else if freezeState.frozen {
                 resume(how: "트랙패드 ✓", shown: String(localized: "트랙패드 ✓"))
+            } else if let r = approvals.acceptAutoOffer(strokeBegan: strokeBegan, occluded: overlays.autoOfferOccluded()) {
+                switch r {
+                case .refused(let why):
+                    overlays.showHUD(why)
+                case .started(let until, let minutes):
+                    overlays.hideAutoOffer()
+                    audit("auto_approve_start", ["until": ISO8601DateFormatter().string(from: until),
+                                                 "minutes": "\(minutes)", "how": "메뉴에서 고르고 트랙패드 ✓"])
+                    note("자동 승인 시작 (메뉴): \(Overlays.untilText(until))까지")
+                    overlays.showHUD(String(localized: "\(Overlays.untilText(until))까지 자동 승인"), symbol: "checkmark.shield.fill", tone: .alert,
+                                     duration: 2)
+                }
             } else if let until = pendingQuitUntil, until > Date() {
                 quitNow(how: "트랙패드 ✓")
             } else if !pendingSafety.isEmpty {
@@ -494,7 +511,14 @@ public final class Core: NSObject {
                 overlays.showHUD(String(localized: "✓: 확인할 것이 없음"))
             }
         case GestureIDs.cross:
-            if approvals.visible { approvals.deny(); overlays.showHUD(String(localized: "거부")) }
+            if approvals.visible {
+                approvals.deny(); overlays.showHUD(String(localized: "거부"))
+            } else if approvals.autoOfferPending() {
+                approvals.cancelAutoOffer()
+                overlays.hideAutoOffer()
+                note("자동 승인 켜기를 X로 거둠")
+                overlays.showHUD(String(localized: "자동 승인을 켜지 않았습니다"))
+            }
         case GestureIDs.question:
             guard config.agent.safetyEnabled, config.isEnabled(g) else { return }
             ask()
@@ -534,7 +558,9 @@ public final class Core: NSObject {
         guard !freezeState.frozen else { return }
         if options.dryRun { note("(관찰만) 멈춤: \(reason)"); return }
         gate.setFrozen(true)
+        // 승인 요청과 함께 메뉴에서 고른 자동 승인 켜기 확인도 거둔다
         approvals.denyAll(reason: String(localized: "Retouch: 사람이 멈춤"))
+        overlays.hideAutoOffer()
         approvals.clearGrants()
         if approvals.activeAuto() != nil {
             approvals.stopAuto()
@@ -994,6 +1020,25 @@ public final class Core: NSObject {
 
     // MARK: 자동 승인
 
+    /// 메뉴에서 자동 승인 켜기를 골랐다. 화면 가운데에 확인 패널을 띄우고 ✓를 기다린다.
+    /// 에이전트가 메뉴를 눌러 자동 승인을 켜지 못하게, 켜는 것은 사람이 그 패널을 보고 그린 트랙패드 ✓로만 한다
+    func offerAutoApprove(minutes: Int) -> IPCResponse {
+        if freezeState.frozen { return .error(String(localized: "에이전트가 멈춰 있습니다. ✓로 재개한 뒤 켜세요")) }
+        guard config.agent.safetyEnabled else { return .error(String(localized: "에이전트 안전 기능이 꺼져 있어 자동 승인을 켤 수 없습니다")) }
+        guard !knownDevices.isEmpty else { return .error(String(localized: "트랙패드가 없어 ✓로 확인할 수 없습니다")) }
+        if options.dryRun { note("(관찰만) 자동 승인 켜기 \(minutes)분"); return .ok }
+        if let why = approvals.offerAuto(minutes: minutes) { return .error(why) }
+        guard let offer = approvals.autoOffer else { return .ok }
+        // 끄기 확인을 기다리던 중이면 거둔다. ✓ 하나가 무엇을 확인하는지 하나로 정해 둔다
+        pendingQuitUntil = nil
+        overlays.showAutoOffer(minutes: offer.minutes, deadline: offer.deadline,
+                               autoExcept: config.agent.alwaysAskEnabled && !config.agent.alwaysAsk.isEmpty)
+        audit("auto_approve_offer", ["minutes": "\(offer.minutes)", "how": "메뉴"])
+        note("자동 승인 켜기: ✓를 기다림 (\(offer.minutes)분)")
+        haptic()
+        return .ok
+    }
+
     /// 사람이 메뉴나 설정에서 자동 승인을 끝냈다 (누구나 끝낼 수 있다)
     func stopAutoApprove(by who: String) {
         guard approvals.stopAuto() else { return }
@@ -1169,6 +1214,7 @@ public final class Core: NSObject {
         }
         // 그릴 장치가 없으면 확인할 길이 없으니 바로 끈다
         if config.agent.safetyEnabled && !options.dryRun && !knownDevices.isEmpty {
+            if approvals.cancelAutoOffer() { overlays.hideAutoOffer() }
             pendingQuitUntil = Date().addingTimeInterval(30)
             overlays.showHUD(String(localized: "Retouch를 끄려면 30초 안에 트랙패드에 ✓를 그리세요"))
             note("끄기: ✓를 기다림")
@@ -1298,6 +1344,11 @@ public final class Core: NSObject {
         pruneWaiting()
         remindWaiting()
         if approvals.autoUntil != nil && approvals.activeAuto() == nil { autoApproveEnded(why: "시간이 다 됨") }
+        if approvals.expireAutoOffer() {
+            overlays.hideAutoOffer()
+            note("자동 승인 켜기: 30초 안에 ✓가 없어 거둠")
+            overlays.showHUD(String(localized: "자동 승인을 켜지 않았습니다 (30초 지남)"), duration: 2)
+        }
         tick += 1
         // 시스템의 '탭하여 클릭하기'가 바뀌었을 수 있다
         if tick % 5 == 0 { refreshEngineContext() }

@@ -87,6 +87,13 @@ extension Core {
             let who = AgentProcesses.path(of: peerPID).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "pid \(peerPID)"
             stopAutoApprove(by: who == "RetouchApp" ? "메뉴" : who)
             respond(.ok)
+        case .startAutoApprove(let minutes):
+            // 켜는 것은 확인 패널을 보고 그린 트랙패드 ✓로만 하지만, 패널을 띄우는 것도 메뉴 막대 앱에서 온 것만 받는다
+            guard isSettingsApp(peerPID) else {
+                respond(.error(String(localized: "자동 승인은 메뉴 막대에서만 켤 수 있습니다")))
+                return
+            }
+            respond(offerAutoApprove(minutes: minutes))
         case .goToAgent(let pid):
             // 앱을 앞으로 가져오는 일이므로 메뉴(설정 앱)에서 온 것만 받는다
             guard isSettingsApp(peerPID) else { respond(.error(String(localized: "메뉴에서만 할 수 있습니다"))); return }

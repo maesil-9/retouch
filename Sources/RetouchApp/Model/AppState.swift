@@ -158,11 +158,24 @@ final class AppState {
     var isFrozen: Bool { status?.freeze.frozen ?? FreezeFile.isFrozen }
 
     /// 멈추기는 언제나 안전하므로 코어가 없어도 시도한다
-    /// 자동 승인을 끝낸다 (켜는 것은 승인 패널의 ✓로만)
+    /// 자동 승인을 끝낸다
     func stopAutoApprove() {
         Task {
             if await send(.stopAutoApprove) == nil { show(notice: String(localized: "코어에 연결할 수 없습니다")) }
         }
+    }
+
+    /// 메뉴에서 고른 시간으로 자동 승인을 켜려 한다. 코어가 확인 패널을 띄우고, 트랙패드 ✓를 그려야 켜진다
+    func startAutoApprove(minutes: Int) {
+        Task {
+            if await send(.startAutoApprove(minutes: minutes)) == nil { show(notice: String(localized: "코어에 연결할 수 없습니다")) }
+        }
+    }
+
+    /// 메뉴의 '자동 승인 켜기'에서 고를 수 있는 시간 (분). 설정의 자동 승인 시간까지
+    var autoApproveStartChoices: [Int] {
+        let limit = config.agent.autoApproveMinutes
+        return AgentSettings.autoApproveChoices.filter { $0 > 0 && $0 <= limit }
     }
 
     /// 메뉴에서 고른 기다리는 에이전트의 앱으로 간다

@@ -7,6 +7,7 @@ import TouchKit
 /// ✓는 그리기 시작 1초 전부터 보이던 요청에만 적용된다. 그 뒤에 들어온 요청은 패널에 남는다.
 /// 60초가 지나면 허용 목록의 요청은 거부하고, 에이전트의 권한 요청은 패널만 내린다 (에이전트의 확인 창은 함께 떠 있다).
 /// 사람이 패널에서 '자동 승인'을 고르고 ✓하면 정한 시간 동안 들어오는 요청을 ✓ 없이 허용한다. 멈추면 끝난다.
+/// 기다리는 요청이 없을 때는 메뉴에서 시간을 고르면 확인 패널을 띄우고, 사람이 그 패널을 보고 ✓를 그려야 켠다.
 final class ApprovalQueue {
     struct Item {
         let id: String
@@ -36,6 +37,8 @@ final class ApprovalQueue {
     static let batchCapacity = 10
     /// 자동 승인의 최대 시간 (분)
     static let maxAutoMinutes = 7 * 24 * 60
+    /// 메뉴에서 고른 자동 승인 켜기를 ✓로 확인할 수 있는 시간
+    static let autoOfferTimeout: TimeInterval = 30
 
     /// 어떻게 정해졌는지. 감사 기록에는 audit을, 활동 목록에는 label을 쓴다
     enum How: Equatable {
@@ -116,6 +119,24 @@ final class ApprovalQueue {
     private(set) var autoChosen = false
     /// 자동 승인이 끝나는 때. nil이면 자동 승인 중이 아니다
     private(set) var autoUntil: Date?
+
+    /// 메뉴에서 자동 승인 켜기를 골라 확인 패널에 띄운 것. 사람이 패널을 보고 ✓를 그려야 켠다
+    struct AutoOffer: Equatable {
+        /// 켤 시간 (분). 설정의 자동 승인 시간 안으로 줄여 둔다
+        let minutes: Int
+        /// 확인 패널이 뜬 때 (MonoClock)
+        let shownAt: Double
+        let deadline: Date
+    }
+
+    /// 확인 패널을 보고 그린 ✓의 결과
+    enum AutoOfferResult: Equatable {
+        case started(until: Date, minutes: Int)
+        /// 받지 않았다. 확인 패널은 그대로 둔다
+        case refused(String)
+    }
+
+    private(set) var autoOffer: AutoOffer?
     private var approvals: [Date] = []
     private var denyCooldownUntil = Date.distantPast
     private var perAgent: [pid_t: [Date]] = [:]
@@ -293,6 +314,52 @@ final class ApprovalQueue {
         autoUntil = min(u, now.addingTimeInterval(Double(autoMinutes) * 60))
     }
 
+    /// 메뉴에서 자동 승인 켜기를 골랐다. 확인 패널을 띄울 수 있으면 nil, 아니면 까닭을 돌려준다.
+    /// 승인 패널이 떠 있으면 그 패널의 '자동 승인' 상자로 켜게 한다 (두 패널이 화면 가운데에 겹치지 않게)
+    func offerAuto(minutes: Int, now: Date = Date(), mono: Double = MonoClock.now()) -> String? {
+        guard autoMinutes > 0 else { return String(localized: "설정 > 에이전트에서 자동 승인 시간을 먼저 정하세요") }
+        guard minutes > 0 else { return String(localized: "자동 승인 시간을 고르세요") }
+        guard activeAuto(now: now) == nil else { return String(localized: "이미 자동 승인 중입니다") }
+        guard shown.isEmpty else { return String(localized: "승인 패널의 '자동 승인' 상자를 누르고 ✓를 그리세요") }
+        autoOffer = AutoOffer(minutes: min(minutes, autoMinutes, Self.maxAutoMinutes), shownAt: mono,
+                              deadline: now.addingTimeInterval(Self.autoOfferTimeout))
+        return nil
+    }
+
+    /// 확인 패널이 떠 있는지 (기한이 지났으면 아니다)
+    func autoOfferPending(now: Date = Date()) -> Bool {
+        guard let o = autoOffer else { return false }
+        return o.deadline > now
+    }
+
+    /// 확인 패널을 보고 ✓를 그렸다. 그리기 시작 1초 전부터 패널이 보였어야 받는다. 확인 패널이 없으면 nil
+    func acceptAutoOffer(strokeBegan: Double, occluded: Bool, now: Date = Date()) -> AutoOfferResult? {
+        guard let o = autoOffer, o.deadline > now else { return nil }
+        if occluded { return .refused(String(localized: "다른 창이 확인 패널을 가리고 있어 ✓를 받지 않음")) }
+        if o.shownAt > strokeBegan - Self.showBeforeStroke { return .refused(String(localized: "패널이 뜬 지 1초가 안 되어 ✓를 받지 않음")) }
+        autoOffer = nil
+        // 패널이 떠 있는 동안 설정에서 시간을 줄였거나 껐을 수 있다
+        let minutes = min(o.minutes, autoMinutes, Self.maxAutoMinutes)
+        guard minutes > 0 else { return .refused(String(localized: "자동 승인이 설정에서 꺼져 있습니다")) }
+        let until = now.addingTimeInterval(Double(minutes) * 60)
+        autoUntil = until
+        return .started(until: until, minutes: minutes)
+    }
+
+    /// 확인 패널을 거둔다 (X, 멈춤, 승인 요청이 옴). 거둔 것이 있으면 true
+    @discardableResult
+    func cancelAutoOffer() -> Bool {
+        defer { autoOffer = nil }
+        return autoOffer != nil
+    }
+
+    /// 기한이 지난 확인 패널을 거둔다. 거둔 것이 있으면 true
+    func expireAutoOffer(now: Date = Date()) -> Bool {
+        guard let o = autoOffer, o.deadline <= now else { return false }
+        autoOffer = nil
+        return true
+    }
+
     static func autoReply(until: Date) -> HookReply {
         HookReply(decision: .allow, reason: String(localized: "Retouch: 사람이 \(Overlays.untilText(until))까지 자동 승인을 켬"))
     }
@@ -353,6 +420,7 @@ final class ApprovalQueue {
         shown.removeAll()
         grantChosen = false
         autoChosen = false
+        autoOffer = nil
         if wasVisible { onHide?() }
         for i in all {
             i.reply(HookReply(decision: .deny, reason: reason))

@@ -651,6 +651,16 @@
         }
       }
     },
+    "%@까지 자동 승인" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-approving until %@"
+          }
+        }
+      }
+    },
     "%@까지 자동 승인 시작" : {
       "localizations" : {
         "en" : {
@@ -1154,6 +1164,28 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Closes by itself in %lld seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld초 뒤 켜지 않고 내립니다" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Closes in %lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Closes in %lld seconds"
                 }
               }
             }
@@ -3631,6 +3663,16 @@
         }
       }
     },
+    "다른 창이 확인 패널을 가리고 있어 ✓를 받지 않음" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another window is covering the confirmation panel, so ✓ was not accepted"
+          }
+        }
+      }
+    },
     "다시 보기" : {
       "localizations" : {
         "en" : {
@@ -4241,6 +4283,16 @@
         }
       }
     },
+    "멈추거나, 메뉴에서 '자동 승인 끝내기'를 누르거나, Retouch를 다시 켜면 끝납니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It ends when you freeze, choose 'End Auto-Approve' in the menu, or restart Retouch."
+          }
+        }
+      }
+    },
     "멈추기" : {
       "localizations" : {
         "en" : {
@@ -4483,6 +4535,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Removed the menu bar app's login item"
+          }
+        }
+      }
+    },
+    "메뉴 막대에서 고름 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chosen in the menu bar · %@"
           }
         }
       }
@@ -5347,6 +5409,16 @@
         }
       }
     },
+    "설정 > 에이전트에서 자동 승인 시간을 먼저 정하세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set an auto-approve time in Settings > Agents first"
+          }
+        }
+      }
+    },
     "설정 없음" : {
       "localizations" : {
         "en" : {
@@ -5951,22 +6023,32 @@
         }
       }
     },
-    "승인 패널에서 고르고 ✓하면 이 시간 동안 모든 승인 요청을 묻지 않고 허용합니다. 멈추면 끝납니다" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose it in the approval panel and draw ✓ to allow every approval request for this long without asking. Freezing ends it"
-          }
-        }
-      }
-    },
     "승인 패널에서 고르면 이 시간 동안 다시 묻지 않습니다" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Once you choose this in the approval panel, you won't be asked again for this long"
+          }
+        }
+      }
+    },
+    "승인 패널의 '자동 승인' 상자를 누르고 ✓를 그리세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the auto-approve box in the approval panel and draw ✓"
+          }
+        }
+      }
+    },
+    "승인 패널의 상자를 누르거나 메뉴 막대의 '자동 승인 켜기'를 고른 뒤 ✓를 그리면, 이 시간 동안 모든 승인 요청을 묻지 않고 허용합니다. 멈추면 끝납니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the box in the approval panel or choose 'Turn On Auto-Approve' in the menu bar, then draw ✓ to allow every approval request for this long without asking. Freezing ends it"
           }
         }
       }
@@ -6459,6 +6541,16 @@
         }
       }
     },
+    "앞으로 %@ 동안 모든 에이전트의 승인 요청을 묻지 않고 허용합니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For the next %@, every approval request from every agent will be allowed without asking."
+          }
+        }
+      }
+    },
     "앞으로 %@ 동안 승인 요청을 묻지 않고 허용 (항상 묻기 목록은 빼고, 멈추면 끝남)" : {
       "localizations" : {
         "en" : {
@@ -6837,6 +6929,16 @@
         }
       }
     },
+    "에이전트 안전 기능이 꺼져 있어 자동 승인을 켤 수 없습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent safety is off, so auto-approve can't be turned on"
+          }
+        }
+      }
+    },
     "에이전트 연결" : {
       "localizations" : {
         "en" : {
@@ -6991,6 +7093,16 @@
         }
       }
     },
+    "에이전트가 멈춰 있습니다. ✓로 재개한 뒤 켜세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent is frozen. Resume with ✓, then turn it on"
+          }
+        }
+      }
+    },
     "에이전트가 붙인 설명" : {
       "localizations" : {
         "en" : {
@@ -7137,12 +7249,12 @@
         }
       }
     },
-    "에이전트의 권한 확인: Claude Code가 사람에게 권한을 물을 때(허용 규칙에 없는 명령, 파일 편집 등) 그 요청을 화면 가운데 승인 패널에도 띄웁니다. 트랙패드 ✓로 허용하고 X로 거부합니다. Claude Code 창에서 답해도 되고, 그러면 패널은 곧 내려갑니다. '에이전트 창에서 답하기'를 누르면 패널을 내리고 그 에이전트의 창으로 갑니다. 60초가 지나면 패널만 내립니다. Claude Code에서 이미 허용한 호출에는 뜨지 않습니다. 이 기능을 쓰려면 Claude Code 연결이 최신이어야 합니다.\n\n허용 목록: 목록에 맞는 도구 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜹니다. 트랙패드 ✓로 허용하고, X나 60초 경과로 거부합니다. 목록에 없는 호출은 에이전트의 원래 흐름을 따릅니다.\n\n패턴은 도구 이름과 인자로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. 결제나 삭제 같은 위험은 Retouch가 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구를 통째로 넣을 수는 없습니다.\n\n묶음 승인: 승인 패널에서 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 정한 시간 동안 같은 에이전트의 같은 요청(같은 명령, 같은 파일)은 ✓ 없이 허용합니다. 멈추면 모두 거둡니다.\n\n쌓인 요청 한꺼번에 승인: 요청이 여럿 기다리면 한 패널에 모두 띄웁니다. ✓는 그리기 시작 1초 전부터 패널에 보이던 요청만 허용하고, 그 뒤에 들어온 요청은 패널에 남습니다.\n\n자동 승인: 승인 패널의 '자동 승인' 상자를 사람이 직접 누르고 ✓를 그리면, 정한 시간(최대 7일) 동안 모든 에이전트의 승인 요청을 묻지 않고 허용합니다. 그때 기다리던 요청도 함께 허용합니다. 메뉴 막대 아이콘이 바뀌고, 멈추거나 메뉴에서 '자동 승인 끝내기'를 누르거나 Retouch를 다시 켜면 끝납니다. 허용한 요청은 모두 감사 기록에 남습니다.\n\n항상 묻기: 자동 승인 중에도 목록에 맞는 요청은 승인 패널에 띄워 ✓를 받습니다. Bash(git push:*)는 명령 어디에든 git push가 들어 있으면 맞고(cd x && git push, sudo git push도), Edit(…)과 Write(…)는 파일을 바꾸는 도구 모두에 맞습니다. 기본 목록은 원격에 올리기, 지우기, 관리자 권한, 키체인, 배포, 에이전트 설정과 SSH 키에 손대는 일입니다. rm처럼 지우는 명령은 지울 대상이 모두 임시 폴더(/tmp 등) 안이면 묻지 않습니다. 명령을 다르게 적으면(옵션 순서를 바꾸는 등) 놓칠 수 있습니다.\n\n이 구역을 바꾸면 트랙패드 ✓로 확인해야 적용됩니다." : {
+    "에이전트의 권한 확인: Claude Code가 사람에게 권한을 물을 때(허용 규칙에 없는 명령, 파일 편집 등) 그 요청을 화면 가운데 승인 패널에도 띄웁니다. 트랙패드 ✓로 허용하고 X로 거부합니다. Claude Code 창에서 답해도 되고, 그러면 패널은 곧 내려갑니다. '에이전트 창에서 답하기'를 누르면 패널을 내리고 그 에이전트의 창으로 갑니다. 60초가 지나면 패널만 내립니다. Claude Code에서 이미 허용한 호출에는 뜨지 않습니다. 이 기능을 쓰려면 Claude Code 연결이 최신이어야 합니다.\n\n허용 목록: 목록에 맞는 도구 호출은 화면 가운데 승인 패널에 실제 인자와 함께 뜹니다. 트랙패드 ✓로 허용하고, X나 60초 경과로 거부합니다. 목록에 없는 호출은 에이전트의 원래 흐름을 따릅니다.\n\n패턴은 도구 이름과 인자로 적습니다. 예: Bash(npm test:*)는 npm test로 시작하는 명령, Edit(src/**)는 src 폴더 안의 파일 편집입니다. 결제나 삭제 같은 위험은 Retouch가 판별할 수 없으므로, Bash나 컴퓨터 유즈 도구를 통째로 넣을 수는 없습니다.\n\n묶음 승인: 승인 패널에서 '같은 요청은 다시 묻지 않기'를 누르고 ✓를 그리면, 정한 시간 동안 같은 에이전트의 같은 요청(같은 명령, 같은 파일)은 ✓ 없이 허용합니다. 멈추면 모두 거둡니다.\n\n쌓인 요청 한꺼번에 승인: 요청이 여럿 기다리면 한 패널에 모두 띄웁니다. ✓는 그리기 시작 1초 전부터 패널에 보이던 요청만 허용하고, 그 뒤에 들어온 요청은 패널에 남습니다.\n\n자동 승인: 승인 패널의 '자동 승인' 상자를 사람이 직접 누르고 ✓를 그리면, 정한 시간(최대 7일) 동안 모든 에이전트의 승인 요청을 묻지 않고 허용합니다. 그때 기다리던 요청도 함께 허용합니다. 기다리는 요청이 없을 때는 메뉴 막대의 '자동 승인 켜기'에서 정한 시간 안으로 고르면 화면 가운데 확인 패널이 뜨고, 패널을 보고 트랙패드에 ✓를 그리면 켜집니다. 메뉴를 누르는 것만으로는 켜지지 않습니다. 메뉴 막대 아이콘이 바뀌고, 멈추거나 메뉴에서 '자동 승인 끝내기'를 누르거나 Retouch를 다시 켜면 끝납니다. 허용한 요청은 모두 감사 기록에 남습니다.\n\n항상 묻기: 자동 승인 중에도 목록에 맞는 요청은 승인 패널에 띄워 ✓를 받습니다. Bash(git push:*)는 명령 어디에든 git push가 들어 있으면 맞고(cd x && git push, sudo git push도), Edit(…)과 Write(…)는 파일을 바꾸는 도구 모두에 맞습니다. 기본 목록은 원격에 올리기, 지우기, 관리자 권한, 키체인, 배포, 에이전트 설정과 SSH 키에 손대는 일입니다. rm처럼 지우는 명령은 지울 대상이 모두 임시 폴더(/tmp 등) 안이면 묻지 않습니다. 명령을 다르게 적으면(옵션 순서를 바꾸는 등) 놓칠 수 있습니다.\n\n이 구역을 바꾸면 트랙패드 ✓로 확인해야 적용됩니다." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent permission prompts: When Claude Code asks you for permission (a command not covered by its allow rules, a file edit, and so on), the request also appears in the approval panel in the middle of the screen. Draw ✓ on the trackpad to allow and X to deny. You can also answer in the Claude Code window; the panel then closes shortly after. Clicking 'Answer in the agent window' closes the panel and takes you to that agent's window; letting 60 seconds pass only closes the panel. Calls Claude Code already allows never show up. This needs an up-to-date Claude Code connection.\n\nAllow list: Tool calls that match the list appear in the approval panel in the middle of the screen, with their actual arguments. Draw ✓ on the trackpad to allow; X or 60 seconds passing denies. Calls not on the list follow the agent's own flow.\n\nWrite patterns as a tool name with arguments. For example, Bash(npm test:*) matches commands starting with npm test, and Edit(src/**) matches edits to files in the src folder. Retouch can't judge risks such as payments or deletions, so you can't add Bash or computer-use tools as a whole.\n\nBatch approval: In the approval panel, choose 'Don't ask again for the same request' and draw ✓. For the set time, the same request (same command, same file) from the same agent is allowed without a ✓. Freezing revokes all of these.\n\nApprove all pending at once: When several requests are waiting, they all appear in one panel. A ✓ allows only the requests that were on the panel from 1 second before you started drawing; requests that arrive after that stay on the panel.\n\nAuto-approve: If you click the panel's auto-approve box yourself and draw ✓, every approval request from every agent is allowed without asking for the set time (up to 7 days). Requests already waiting are allowed too. The menu bar icon changes, and it ends when you freeze, choose 'End Auto-Approve' in the menu, or restart Retouch. Every allowed request is recorded in the audit log.\n\nAlways ask: Even during auto-approve, requests that match this list appear in the approval panel and need a ✓. Bash(git push:*) matches when git push appears anywhere in the command (including cd x && git push and sudo git push), and Edit(…) and Write(…) match every tool that changes files. The default list covers pushing to remotes, deleting, admin rights, the keychain, publishing, and touching agent settings or SSH keys. Deleting commands such as rm aren't asked when everything they delete is inside a temp folder (such as /tmp). A command written differently (for example with options in another order) can slip past.\n\nChanges to this section take effect only after you confirm with a trackpad ✓."
+            "value" : "Agent permission prompts: When Claude Code asks you for permission (a command not covered by its allow rules, a file edit, and so on), the request also appears in the approval panel in the middle of the screen. Draw ✓ on the trackpad to allow and X to deny. You can also answer in the Claude Code window; the panel then closes shortly after. Clicking 'Answer in the agent window' closes the panel and takes you to that agent's window; letting 60 seconds pass only closes the panel. Calls Claude Code already allows never show up. This needs an up-to-date Claude Code connection.\n\nAllow list: Tool calls that match the list appear in the approval panel in the middle of the screen, with their actual arguments. Draw ✓ on the trackpad to allow; X or 60 seconds passing denies. Calls not on the list follow the agent's own flow.\n\nWrite patterns as a tool name with arguments. For example, Bash(npm test:*) matches commands starting with npm test, and Edit(src/**) matches edits to files in the src folder. Retouch can't judge risks such as payments or deletions, so you can't add Bash or computer-use tools as a whole.\n\nBatch approval: In the approval panel, choose 'Don't ask again for the same request' and draw ✓. For the set time, the same request (same command, same file) from the same agent is allowed without a ✓. Freezing revokes all of these.\n\nApprove all pending at once: When several requests are waiting, they all appear in one panel. A ✓ allows only the requests that were on the panel from 1 second before you started drawing; requests that arrive after that stay on the panel.\n\nAuto-approve: If you click the panel's auto-approve box yourself and draw ✓, every approval request from every agent is allowed without asking for the set time (up to 7 days). Requests already waiting are allowed too. When no request is waiting, pick a time (up to the set time) under 'Turn On Auto-Approve' in the menu bar: a confirmation panel appears in the middle of the screen, and auto-approve turns on once you look at it and draw ✓ on the trackpad. Clicking the menu alone never turns it on. The menu bar icon changes, and it ends when you freeze, choose 'End Auto-Approve' in the menu, or restart Retouch. Every allowed request is recorded in the audit log.\n\nAlways ask: Even during auto-approve, requests that match this list appear in the approval panel and need a ✓. Bash(git push:*) matches when git push appears anywhere in the command (including cd x && git push and sudo git push), and Edit(…) and Write(…) match every tool that changes files. The default list covers pushing to remotes, deleting, admin rights, the keychain, publishing, and touching agent settings or SSH keys. Deleting commands such as rm aren't asked when everything they delete is inside a temp folder (such as /tmp). A command written differently (for example with options in another order) can slip past.\n\nChanges to this section take effect only after you confirm with a trackpad ✓."
           }
         }
       }
@@ -7881,6 +7993,16 @@
         }
       }
     },
+    "이미 자동 승인 중입니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-approve is already on"
+          }
+        }
+      }
+    },
     "이미 저장한 내 글씨 %lld개에 더합니다. 글자마다 최근 %lld개까지 남깁니다." : {
       "localizations" : {
         "en" : {
@@ -8177,6 +8299,16 @@
         }
       }
     },
+    "자동 승인 시간을 고르세요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose how long to auto-approve"
+          }
+        }
+      }
+    },
     "자동 승인 중 (%@까지)" : {
       "localizations" : {
         "en" : {
@@ -8227,6 +8359,16 @@
         }
       }
     },
+    "자동 승인 켜기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On Auto-Approve"
+          }
+        }
+      }
+    },
     "자동 승인, %@까지" : {
       "localizations" : {
         "en" : {
@@ -8237,12 +8379,62 @@
         }
       }
     },
+    "자동 승인은 메뉴 막대에서만 켤 수 있습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-approve can only be turned on from the menu bar"
+          }
+        }
+      }
+    },
     "자동 승인을 끝냈습니다" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto-approve ended"
+          }
+        }
+      }
+    },
+    "자동 승인을 켜지 않았습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-approve was not turned on"
+          }
+        }
+      }
+    },
+    "자동 승인을 켜지 않았습니다 (30초 지남)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-approve was not turned on (30 seconds passed)"
+          }
+        }
+      }
+    },
+    "자동 승인을 켤까요?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on auto-approve?"
+          }
+        }
+      }
+    },
+    "자동 승인이 설정에서 꺼져 있습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-approve is turned off in Settings"
           }
         }
       }
@@ -9677,6 +9869,16 @@
         }
       }
     },
+    "트랙패드가 없어 ✓로 확인할 수 없습니다" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There's no trackpad to confirm with ✓"
+          }
+        }
+      }
+    },
     "트랙패드로 멈추고 승인합니다" : {
       "localizations" : {
         "en" : {
@@ -9713,6 +9915,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Draw ✓ on the trackpad to resume"
+          }
+        }
+      }
+    },
+    "트랙패드에 ✓를 그리면 켜고, X를 그리면 켜지 않습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw ✓ on the trackpad to turn it on, or X to leave it off."
           }
         }
       }
@@ -10005,6 +10217,26 @@
         }
       }
     },
+    "항상 묻기 목록에 맞는 요청은 그대로 승인 패널에 띄워 묻습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requests that match the always-ask list still appear in the approval panel and ask."
+          }
+        }
+      }
+    },
+    "항상 묻기가 꺼져 있어 어떤 요청도 묻지 않습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always-ask is off, so no request will ask."
+          }
+        }
+      }
+    },
     "항상 켜짐" : {
       "localizations" : {
         "en" : {
@@ -10081,6 +10313,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allow…"
+          }
+        }
+      }
+    },
+    "허용한 요청은 모두 감사 기록에 남습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every allowed request is recorded in the audit log."
           }
         }
       }

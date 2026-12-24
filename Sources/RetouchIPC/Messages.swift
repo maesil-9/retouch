@@ -364,8 +364,10 @@ public enum IPCRequest: Codable, Sendable {
     case mcpWaitEvent(parentPID: Int32)
     /// Retouch를 끈다. 메뉴 막대 앱만 보낼 수 있고, 에이전트 안전 기능이 켜져 있으면 ✓로 확인한다
     case quit
-    /// 사람이 켠 자동 승인을 끝낸다 (누구나 끝낼 수 있다. 켜는 것은 승인 패널의 ✓로만)
+    /// 사람이 켠 자동 승인을 끝낸다 (누구나 끝낼 수 있다. 켜는 것은 트랙패드 ✓로만)
     case stopAutoApprove
+    /// 메뉴에서 고른 시간(분)으로 자동 승인을 켜려 한다. 코어가 확인 패널을 띄우고, 사람이 트랙패드 ✓를 그려야 켜진다 (메뉴 막대 앱만)
+    case startAutoApprove(minutes: Int)
     /// 메뉴에서 고른 기다리는 에이전트의 앱으로 간다
     case goToAgent(pid: Int32)
     /// 문자 학습을 시작한다. 그동안 트랙패드로 그린 획은 실행하지 않고 내 글씨 후보로 모은다 (설정 앱만)

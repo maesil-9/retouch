@@ -609,8 +609,11 @@ final class Overlays {
     }
 
     /// 승인 패널 위에 다른 창이 겹쳐 있는지
-    func approvalOccluded() -> Bool {
-        guard let panel = approvalPanel, panel.windowNumber > 0 else { return true }
+    func approvalOccluded() -> Bool { Self.occluded(approvalPanel) }
+
+    /// 패널 위에 다른 앱의 창이 겹쳐 있는지. 패널이 없으면 가린 것으로 본다
+    static func occluded(_ panel: NSPanel?) -> Bool {
+        guard let panel, panel.windowNumber > 0 else { return true }
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow], CGWindowID(panel.windowNumber)) as? [[String: Any]] else { return false }
         let h = NSScreen.screens.first?.frame.height ?? 0
         let f = panel.frame
@@ -623,6 +626,104 @@ final class Overlays {
             if r.intersects(mine) { return true }
         }
         return false
+    }
+
+    // MARK: 자동 승인 켜기 확인 패널 (버튼 없음)
+
+    private(set) var autoOfferPanel: OverlayPanel?
+    private var autoOfferCountdown: NSTextField?
+    private var autoOfferTimer: Timer?
+
+    /// 메뉴에서 자동 승인 켜기를 골랐을 때 화면 가운데에 띄운다. 클릭을 받지 않고, 트랙패드 ✓로 켜고 X로 내린다
+    func showAutoOffer(minutes: Int, deadline: Date, autoExcept: Bool) {
+        hideAutoOffer()
+        guard !muted, let s = Self.pointerScreen() else { return }
+        let vf = s.visibleFrame
+        let (view, countdown) = Self.autoOfferView(minutes: minutes, autoExcept: autoExcept, deadline: deadline, width: min(680, vf.width - 80))
+        let size = view.frame.size
+        let panel = OverlayPanel(frame: CGRect(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2, width: size.width, height: size.height),
+                                 level: Levels.approval)
+        panel.appearance = PanelKit.appearance
+        panel.hasShadow = true
+        panel.contentView?.addSubview(view)
+        autoOfferPanel = panel
+        autoOfferCountdown = countdown
+        panel.orderFrontRegardless()
+        autoOfferTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.autoOfferCountdown?.stringValue = Self.autoOfferCountdownText(deadline: deadline, now: Date())
+        }
+    }
+
+    func hideAutoOffer() {
+        autoOfferPanel?.orderOut(nil)
+        autoOfferPanel = nil
+        autoOfferCountdown = nil
+        autoOfferTimer?.invalidate()
+        autoOfferTimer = nil
+    }
+
+    /// 확인 패널 위에 다른 창이 겹쳐 있는지
+    func autoOfferOccluded() -> Bool { Self.occluded(autoOfferPanel) }
+
+    static func autoOfferCountdownText(deadline: Date, now: Date) -> String {
+        let s = max(0, Int(deadline.timeIntervalSince(now).rounded(.up)))
+        return String(localized: "\(s)초 뒤 켜지 않고 내립니다")
+    }
+
+    /// 확인 패널 본문: 무엇이 켜지는지, 무엇은 그대로 묻는지, 어떻게 끝나는지
+    static func autoOfferLines(minutes: Int, autoExcept: Bool) -> [String] {
+        [
+            String(localized: "앞으로 \(durationText(minutes: minutes)) 동안 모든 에이전트의 승인 요청을 묻지 않고 허용합니다."),
+            autoExcept ? String(localized: "항상 묻기 목록에 맞는 요청은 그대로 승인 패널에 띄워 묻습니다.")
+                       : String(localized: "항상 묻기가 꺼져 있어 어떤 요청도 묻지 않습니다."),
+            String(localized: "멈추거나, 메뉴에서 '자동 승인 끝내기'를 누르거나, Retouch를 다시 켜면 끝납니다."),
+            String(localized: "허용한 요청은 모두 감사 기록에 남습니다."),
+        ]
+    }
+
+    /// 자동 승인 켜기 확인 패널의 내용. 창에 올리지 않고도 만들 수 있게 따로 둔다. 남은 시간 표시도 함께 돌려준다
+    static func autoOfferView(minutes: Int, autoExcept: Bool, deadline: Date, width: CGFloat, now: Date = Date()) -> (NSView, NSTextField) {
+        let p = PanelKit.padding
+        let para = NSMutableParagraphStyle()
+        para.paragraphSpacing = 7
+        para.lineSpacing = 2
+        let body = NSMutableAttributedString()
+        for (i, line) in autoOfferLines(minutes: minutes, autoExcept: autoExcept).enumerated() {
+            body.append(NSAttributedString(string: (i == 0 ? "" : "\n") + line, attributes: [
+                .font: NSFont.systemFont(ofSize: i == 0 ? 14.5 : 13, weight: i == 0 ? .semibold : .regular),
+                .foregroundColor: i == 0 ? PanelKit.text : PanelKit.secondary, .paragraphStyle: para,
+            ]))
+        }
+        let textWidth = width - 2 * p - 28
+        let textHeight = ceil(body.boundingRect(with: NSSize(width: textWidth, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+        let footer: CGFloat = 66
+        let cardHeight = textHeight + 26
+        let size = CGSize(width: width, height: footer + cardHeight + 10 + PanelKit.headerHeight)
+        let root = PanelKit.surface(size: size, tone: .alert)
+        PanelKit.header(in: root, tone: .alert, symbol: "checkmark.shield.fill", title: String(localized: "자동 승인을 켤까요?"),
+                        subtitle: String(localized: "메뉴 막대에서 고름 · \(durationText(minutes: minutes))"))
+        let card = CardView(frame: CGRect(x: p, y: footer, width: width - 2 * p, height: cardHeight))
+        card.accent = PanelTone.alert.color
+        root.addSubview(card)
+        let text = NSTextField(wrappingLabelWithString: "")
+        text.attributedStringValue = body
+        text.frame = CGRect(x: 14, y: 12, width: textWidth, height: textHeight + 2)
+        card.addSubview(text)
+        // 남은 시간은 안내 줄 오른쪽에, 클릭을 받지 않는다는 줄은 맨 아래에 너비를 다 써서 둔다 (영어가 길다)
+        let hint = NSTextField(labelWithAttributedString: PanelKit.gestureText(String(localized: "트랙패드에 ✓를 그리면 켜고, X를 그리면 켜지 않습니다."), size: 14))
+        hint.lineBreakMode = .byTruncatingTail
+        hint.frame = CGRect(x: p, y: 36, width: width - 2 * p - 150, height: 22)
+        root.addSubview(hint)
+        let countdown = PanelKit.label(autoOfferCountdownText(deadline: deadline, now: now), size: 11.5, weight: .medium, color: PanelKit.secondary)
+        countdown.alignment = .right
+        countdown.frame = CGRect(x: width - p - 150, y: 39, width: 150, height: 16)
+        root.addSubview(countdown)
+        let hint2 = PanelKit.label(String(localized: "이 패널은 클릭과 키 입력을 받지 않습니다. 그리기 자세(넓게 벌린 두 손가락)로 그리세요."),
+                                   size: 11, color: PanelKit.secondary)
+        hint2.lineBreakMode = .byTruncatingTail
+        hint2.frame = CGRect(x: p, y: 16, width: width - 2 * p, height: 16)
+        root.addSubview(hint2)
+        return (root, countdown)
     }
 
     // MARK: 지켜보기
