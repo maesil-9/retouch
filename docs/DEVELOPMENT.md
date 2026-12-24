@@ -49,7 +49,7 @@ Developer ID 인증서와 App Store Connect API 키가 있어야 합니다. 버�
 
 ```bash
 swift scripts/art/make-art.swift Resources /tmp/retouch-art   # 앱 아이콘과 DMG 배경을 코드로 그린다 (바꿀 때만)
-UNIVERSAL=1 VERSION=1.0.13 BUILD=18 scripts/build-app.sh       # arm64 + x86_64, 디버그 기호는 build/dSYMs로 빼고 지운다
+UNIVERSAL=1 VERSION=1.0.14 BUILD=19 scripts/build-app.sh       # arm64 + x86_64, 디버그 기호는 build/dSYMs로 빼고 지운다
 scripts/notarize.sh app                                        # 앱 공증과 스테이플
 IDENTITY="Developer ID Application" scripts/make-dmg.sh        # 끌어다 놓는 설치 창이 있는 DMG
 scripts/notarize.sh dmg                                        # DMG 공증과 스테이플
