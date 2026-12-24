@@ -71,7 +71,7 @@ struct ApprovalAlwaysAskTests {
 
     @Test func panelWordingSaysWhatIsExcepted() {
         var s = Overlays.ApprovalHintState(autoOn: true, autoMinutes: 1440)
-        #expect(Overlays.hintText(s).contains("24"))
+        #expect(Overlays.hintText(s).contains(Overlays.durationText(minutes: 1440)))
         s.autoExcept = true
         #expect(Overlays.hintText(s) != Overlays.hintText(Overlays.ApprovalHintState(autoOn: true, autoMinutes: 1440)))
     }

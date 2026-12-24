@@ -113,7 +113,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     public var approvalGrantMinutes = 10
     /// 승인 요청이 여럿 쌓이면 한 패널에 모두 띄우고 ✓ 한 번으로 모두 허용, X 한 번으로 모두 거부한다
     public var approveAllPending = false
-    /// 승인 패널에서 '자동 승인'을 고르고 ✓하면 이 시간(분, 최대 24시간) 동안 모든 승인 요청을 ✓ 없이 허용한다. 0이면 이 선택지를 숨긴다
+    /// 승인 패널에서 '자동 승인'을 고르고 ✓하면 이 시간(분, 최대 7일) 동안 모든 승인 요청을 ✓ 없이 허용한다. 0이면 이 선택지를 숨긴다
     public var autoApproveMinutes = 0
     /// 자동 승인 중에도 alwaysAsk 목록에 맞는 요청은 승인 패널에 띄워 묻는다
     public var alwaysAskEnabled = true
@@ -139,8 +139,8 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         "Read(~/.ssh/**)",
     ]
 
-    /// 승인 패널의 자동 승인 시간으로 고를 수 있는 값 (분)
-    public static let autoApproveChoices = [0, 15, 30, 60, 120, 240, 480, 720, 1440]
+    /// 승인 패널의 자동 승인 시간으로 고를 수 있는 값 (분). 가장 긴 것은 7일
+    public static let autoApproveChoices = [0, 15, 30, 60, 120, 240, 480, 720, 1440, 2 * 1440, 3 * 1440, 7 * 1440]
 
     enum CodingKeys: String, CodingKey {
         case safetyEnabled, freezeOnPalm, freezeShortcut, humanFirst, notAgents, knownAgents, gestureApproval, approvePermissionRequests,

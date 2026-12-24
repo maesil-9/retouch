@@ -32,7 +32,8 @@ struct ConfigDecodeTests {
         changed = c
         changed.agent.approveAllPending = true
         #expect(!changed.safetyChanges(from: c.safetySnapshot).isEmpty)
-        #expect(AgentSettings.autoApproveChoices.max() == 1440)
+        // 자동 승인은 7일까지 고를 수 있다
+        #expect(AgentSettings.autoApproveChoices.max() == 7 * 1440)
     }
 
     @Test("항상 묻기는 기본으로 켜져 있고 목록이 차 있으며, 끄거나 줄이려면 ✓ 확인이 필요하다")

@@ -35,7 +35,7 @@ final class ApprovalQueue {
     static let capacity = 5
     static let batchCapacity = 10
     /// 자동 승인의 최대 시간 (분)
-    static let maxAutoMinutes = 24 * 60
+    static let maxAutoMinutes = 7 * 24 * 60
 
     /// 어떻게 정해졌는지. 감사 기록에는 audit을, 활동 목록에는 label을 쓴다
     enum How: Equatable {

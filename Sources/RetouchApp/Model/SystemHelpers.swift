@@ -158,9 +158,10 @@ enum Fmt {
 
     static func seconds(_ s: Double) -> String { String(localized: "\(Int(s.rounded()))초") }
 
-    /// 분을 '30분', '2시간', '1시간 30분'처럼
+    /// 분을 '30분', '2시간', '1시간 30분', '7일'처럼
     static func duration(minutes: Int) -> String {
         if minutes < 60 { return String(localized: "\(minutes)분") }
+        if minutes % 1440 == 0 { return String(localized: "\(minutes / 1440)일") }
         if minutes % 60 == 0 { return String(localized: "\(minutes / 60)시간") }
         return String(localized: "\(minutes / 60)시간 \(minutes % 60)분")
     }

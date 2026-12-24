@@ -415,9 +415,10 @@ final class Overlays {
         return String(localized: "\(minutes)분 동안 같은 요청은 다시 묻지 않기 · \(what)")
     }
 
-    /// 분을 '30분', '2시간', '1시간 30분'처럼
+    /// 분을 '30분', '2시간', '1시간 30분', '7일'처럼
     static func durationText(minutes: Int) -> String {
         if minutes < 60 { return String(localized: "\(minutes)분") }
+        if minutes % 1440 == 0 { return String(localized: "\(minutes / 1440)일") }
         if minutes % 60 == 0 { return String(localized: "\(minutes / 60)시간") }
         return String(localized: "\(minutes / 60)시간 \(minutes % 60)분")
     }

@@ -219,17 +219,17 @@ struct ApprovalAutoTests {
         #expect(q.activeAuto() == nil)
     }
 
-    @Test func neverLongerThanADay() throws {
+    @Test func neverLongerThanAWeek() throws {
         let q = ApprovalQueue()
-        q.limitAuto(minutes: 10_000)
+        q.limitAuto(minutes: 20_000)
         #expect(q.autoMinutes == ApprovalQueue.maxAutoMinutes)
-        q.autoMinutes = 10_000
+        q.autoMinutes = 20_000
         _ = q.submit(request("A"), agent: "a", agentPID: 10, matched: "m") { _ in }
         q.setAutoChosen(true)
         let shown = try #require(q.current?.shownAt)
         let now = Date()
         #expect(q.approve(strokeBegan: shown + 1.5, occluded: false, now: now) == nil)
-        #expect(try #require(q.activeAuto(now: now)).timeIntervalSince(now) <= 24 * 3600 + 1)
+        #expect(try #require(q.activeAuto(now: now)).timeIntervalSince(now) <= 7 * 24 * 3600 + 1)
     }
 
     @Test func auditText() {
